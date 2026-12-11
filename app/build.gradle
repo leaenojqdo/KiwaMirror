@@ -1,7 +1,6 @@
 evaluationDependsOn(':server')
 
 apply plugin: 'com.android.application'
-apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
 
