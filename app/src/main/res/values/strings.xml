@@ -14,6 +14,8 @@
     <string name="hint_video_encoder">e.g. c2.android.avc.encoder (empty = default)</string>
     <string name="label_x">x</string>
     <string name="action_start">Start</string>
+    <string name="action_pair_qr">Pair with QR code</string>
+    <string name="qr_requires_android_8">QR pairing requires Android 8.0 or later. Use manual ADB pairing on this device.</string>
     <string name="action_start_usb">Connect via USB</string>
     <string name="history_delete">Delete</string>
     <string name="usb_no_device">No USB device detected. Connect a device with a USB cable.</string>
