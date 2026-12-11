@@ -57,6 +57,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.client.scrcpy.WirelessQrPairingDialog;
 import org.client.scrcpy.usb.AdbConnection;
 import org.client.scrcpy.usb.UsbAdb;
 import org.client.scrcpy.utils.AdbHelper;
@@ -321,6 +322,24 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         // find view by id
         ScrollView scrollView = findViewById(R.id.main_scroll_view);
         Button startButton = findViewById(R.id.button_start);
+        Button qrPairingButton = findViewById(R.id.button_wireless_qr);
+        if (qrPairingButton != null) {
+            qrPairingButton.setOnClickListener(v -> {
+                if (Build.VERSION.SDK_INT < 26) {
+                    Toast.makeText(this, R.string.qr_requires_android_8, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new WirelessQrPairingDialog(this, endpoint -> {
+                    EditText hostEdit = findViewById(R.id.editText_server_host);
+                    Button connectButton = findViewById(R.id.button_start);
+                    if (hostEdit != null && connectButton != null) {
+                        hostEdit.setText(endpoint);
+                        connectButton.performClick();
+                    }
+                }).show();
+            });
+        }
+
         TextView btnMoreSettings = findViewById(R.id.btn_more_settings);
         LinearLayout layoutMoreSettings = findViewById(R.id.layout_more_settings);
 
