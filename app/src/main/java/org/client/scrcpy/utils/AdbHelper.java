@@ -272,26 +272,55 @@ public class AdbHelper {
         });
     }
 
+    /**
+     * Parse a shell-like command line without invoking a shell.
+     * Supports single/double quoted arguments, whitespace inside quotes,
+     * escaped characters, and empty quoted arguments.
+     */
     public static java.util.List<String> parseCommandArgs(String cmd) {
         java.util.List<String> args = new java.util.ArrayList<>();
-        boolean inQuotes = false;
+        if (cmd == null || cmd.isEmpty()) return args;
+
         StringBuilder current = new StringBuilder();
+        char quote = 0;
+        boolean escaping = false;
+        boolean tokenStarted = false;
+
         for (int i = 0; i < cmd.length(); i++) {
             char c = cmd.charAt(i);
-            if (c == '\"' || c == '\'') {
-                inQuotes = !inQuotes;
-            } else if (Character.isWhitespace(c) && !inQuotes) {
-                if (current.length() > 0) {
+            if (escaping) {
+                current.append(c);
+                escaping = false;
+                tokenStarted = true;
+                continue;
+            }
+            if (c == '\\' && quote != '\'') {
+                escaping = true;
+                tokenStarted = true;
+                continue;
+            }
+            if (quote != 0) {
+                if (c == quote) quote = 0;
+                else current.append(c);
+                tokenStarted = true;
+                continue;
+            }
+            if (c == '\'' || c == '"') {
+                quote = c;
+                tokenStarted = true;
+            } else if (Character.isWhitespace(c)) {
+                if (tokenStarted) {
                     args.add(current.toString());
                     current.setLength(0);
+                    tokenStarted = false;
                 }
             } else {
                 current.append(c);
+                tokenStarted = true;
             }
         }
-        if (current.length() > 0) {
-            args.add(current.toString());
-        }
+        if (escaping) current.append('\\');
+        if (tokenStarted) args.add(current.toString());
         return args;
     }
 
