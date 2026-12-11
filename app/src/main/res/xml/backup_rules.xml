@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- ADB private keys must never be copied to cloud backup. -->
+    <exclude domain="file" path=".android/" />
+</full-backup-content>
