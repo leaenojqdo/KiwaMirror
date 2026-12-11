@@ -1,6 +1,7 @@
 evaluationDependsOn(':server')
 
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
 
@@ -93,6 +94,10 @@ androidComponents {
 
 
 dependencies {
+    implementation 'com.github.Ernest-su:adb:v0.4.0'
+    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.82'
+
     testImplementation 'junit:junit:4.13.2'
 
     androidTestImplementation 'androidx.test:runner:1.6.2'
