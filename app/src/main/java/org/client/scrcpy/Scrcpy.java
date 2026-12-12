@@ -35,7 +35,7 @@ public class Scrcpy extends Service {
 
     public static final String LOCAL_IP = "127.0.0.1";
     // 本地画面转发占用的端口
-    public static final int LOCAL_FORWART_PORT = 7008;
+    public static final int LOCAL_FORWART_PORT = BuildConfig.SCRCPY_LOCAL_FORWARD_PORT;
 
     public static final int DEFAULT_ADB_PORT = 5555;
     private String serverHost;
