@@ -31,7 +31,7 @@ The existing adb pair HOST:PORT CODE command is the client-side pairing path.
 It does not, by itself, turn this app into the QR pairing host that the target
 phone scans. This is the main architectural gap to solve before UI wiring.
 
-## Planned implementation sequence
+## Implementation status (first QR build)\n\nThe first implementation is now present on the feature branch. It uses the Android ADB wireless pairing protocol through Ernest-su/adb v0.4.0, generates the AOSP-compatible QR payload, discovers the pairing and connection services through NSD/mDNS, and then reconnects through the bundled native ADB client. A custom key provider reads the existing native ADB RSA private key so pairing and the subsequent native ADB connection use the same identity. The debug build has a separate application ID and ADB/scrcpy local ports so it can coexist with the upstream app. JVM parser tests and an ARM64 debug APK build passed in GitHub Actions. Physical Android 11/13 pairing and scrcpy control are still pending device validation.\n\n## Planned implementation sequence
 
 1. Keep USB and the existing manual IP/port path working.
 2. Introduce a small wireless-pairing component with explicit lifecycle,
