@@ -22,6 +22,8 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 36
+        buildConfigField "int", "ADB_SERVER_PORT", "5137"
+        buildConfigField "int", "SCRCPY_LOCAL_FORWARD_PORT", "7008"
         versionCode = 38
         versionName = "1.8.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -52,6 +54,9 @@ android {
         debug {
             // Keep the development build installable beside the upstream app.
             applicationIdSuffix = ".dev"
+            versionNameSuffix = "-qr-dev"
+            buildConfigField "int", "ADB_SERVER_PORT", "5138"
+            buildConfigField "int", "SCRCPY_LOCAL_FORWARD_PORT", "7009"
         }
         release {
             minifyEnabled = true
