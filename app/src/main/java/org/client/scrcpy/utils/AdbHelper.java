@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class AdbHelper {
 
@@ -157,15 +158,26 @@ public class AdbHelper {
             return false;
         }
         String serial = host + ":" + port;
-        if (listedAsOnline(adbCmd(mContext, "devices"), serial)) {
-            return true;
-        }
-        boolean connectFinished = executeWithTimeout(() -> adbCmd(mContext, "connect", serial),
-                4, TimeUnit.SECONDS);
-        if (!connectFinished) {
+        AtomicReference<String> devices = new AtomicReference<>("");
+        if (!executeWithTimeout(() -> devices.set(adbCmd(mContext, "devices")),
+                6, TimeUnit.SECONDS)) {
             return false;
         }
-        return listedAsOnline(adbCmd(mContext, "devices"), serial);
+        if (listedAsOnline(devices.get(), serial)) {
+            return true;
+        }
+
+        if (!executeWithTimeout(() -> adbCmd(mContext, "connect", serial),
+                8, TimeUnit.SECONDS)) {
+            return false;
+        }
+
+        devices.set("");
+        if (!executeWithTimeout(() -> devices.set(adbCmd(mContext, "devices")),
+                6, TimeUnit.SECONDS)) {
+            return false;
+        }
+        return listedAsOnline(devices.get(), serial);
     }
 
     private static boolean listedAsOnline(String devicesOutput, String serial) {
