@@ -45,6 +45,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.TimeUnit
 
 /**
  * Adds Android 11+ QR pairing without replacing the existing native ADB executable.
@@ -292,7 +293,9 @@ private class WirelessQrPairingSession(
                     withTimeout(35_000) {
                         // Ensure the legacy ADB key exists before loading the same
                         // identity into the protocol implementation used for QR pairing.
-                        AdbHelper.adbCmd(appContext, "devices")
+                        check(AdbHelper.executeWithTimeout({ AdbHelper.adbCmd(appContext, "devices") }, 10, TimeUnit.SECONDS)) {
+                            "ADB initialization timed out"
+                        }
                         val keyFile = File(appContext.filesDir, ".android/adbkey")
                         val provider = ExistingAdbKeyProvider.load(keyFile)
                         val client = DefaultAdbClient(provider)
@@ -335,17 +338,13 @@ private class WirelessQrPairingSession(
         scope.cancel()
         val endpoint = match.host + ":" + match.port
         onStatus(appContext.getString(R.string.qr_status_connecting))
-        Thread {
-            val connectOutput = AdbHelper.adbCmd(appContext, "connect", endpoint)
+        Thread({
             val online = AdbHelper.isDeviceOnline(appContext, match.host, match.port)
             main.post {
                 if (online) onConnected(endpoint)
-                else onError(appContext.getString(
-                    R.string.qr_native_adb_connect_failed,
-                    connectOutput.ifBlank { endpoint },
-                ))
+                else onError(appContext.getString(R.string.qr_native_adb_connect_failed, endpoint))
             }
-        }.start()
+        }, "qr-native-adb-connect").start()
     }
 
     private fun fail(message: String) {
