@@ -34,13 +34,17 @@ public class AdbHelper {
     /**
      * If the mobile device enters a deep sleep state for an extended period,
      * the ADB process will become unresponsive
-     * the connection via port 5137 can no longer be re-established,
+     * the connection via this build's configured ADB server port can no longer be re-established,
      * and the process must be terminated.
      * <p>
      * 强杀 adb 进程，长时间休眠后，无法自动唤醒
      */
     public static void killAdbProccess() {
-        ExecUtil.execCommend("pkill adb");
+        // Kill only this app variant's ADB server; pkill adb would also stop
+        // another installed variant that is using a different server port.
+        if (App.mContext != null) {
+            adbCmd(App.mContext, false, "kill-server");
+        }
     }
 
     public static void restartAdb() {
