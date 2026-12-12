@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import org.client.scrcpy.App;
+import org.client.scrcpy.BuildConfig;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -213,7 +214,7 @@ public class AdbHelper {
         HashMap<String, String> env = new HashMap<>();
         env.put("HOME", mContext.getFilesDir().getAbsolutePath());
         env.put("TMPDIR", mContext.getCacheDir().getAbsolutePath());
-        env.put("ANDROID_ADB_SERVER_PORT", "5137");
+        env.put("ANDROID_ADB_SERVER_PORT", String.valueOf(BuildConfig.ADB_SERVER_PORT));
         // 尝试使用可构建的 adb 二进制文件
         // https://github.com/lzhiyong/android-sdk-tools
         // 此工具需要设置 $ADB_VENDOR_KEYS
@@ -274,7 +275,7 @@ public class AdbHelper {
             HashMap<String, String> env = new HashMap<>();
             env.put("HOME", mContext.getFilesDir().getAbsolutePath());
             env.put("TMPDIR", mContext.getCacheDir().getAbsolutePath());
-            env.put("ANDROID_ADB_SERVER_PORT", "5137");
+            env.put("ANDROID_ADB_SERVER_PORT", String.valueOf(BuildConfig.ADB_SERVER_PORT));
             File keyDir = new File(mContext.getFilesDir().getAbsolutePath(), ".android");
             env.put("ADB_VENDOR_KEYS", keyDir.getAbsolutePath());
 
