@@ -21,6 +21,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import ernest.ascrcpy.adb.AdbEndpoint
 import ernest.ascrcpy.adb.AdbTlsKeyProvider
 import ernest.ascrcpy.adb.DefaultAdbClient
+import org.client.scrcpy.utils.AdbHelper
 import org.bouncycastle.openssl.PEMKeyPair
 import org.bouncycastle.openssl.PEMParser
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
@@ -223,7 +224,10 @@ private class WirelessQrPairingSession(
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                main.post { seen.remove(type + "/" + serviceInfo.serviceName) }
+                main.post {
+                    seen.remove(type + "/" + serviceInfo.serviceName)
+                    resolvedConnections.removeAll { it.name == serviceInfo.serviceName }
+                }
             }
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
                 main.post {
@@ -336,10 +340,11 @@ private class WirelessQrPairingSession(
         listeners.clear()
         if (lock.isHeld) lock.release()
         scope.cancel()
-        val endpoint = match.host + ":" + match.port
+        val adbHost = if (match.host.contains(":") && !match.host.startsWith("[")) "[" + match.host + "]" else match.host
+        val endpoint = adbHost + ":" + match.port
         onStatus(appContext.getString(R.string.qr_status_connecting))
         Thread({
-            val online = AdbHelper.isDeviceOnline(appContext, match.host, match.port)
+            val online = AdbHelper.isDeviceOnline(appContext, adbHost, match.port)
             main.post {
                 if (online) onConnected(endpoint)
                 else onError(appContext.getString(R.string.qr_native_adb_connect_failed, endpoint))
