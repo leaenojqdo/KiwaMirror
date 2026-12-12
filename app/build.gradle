@@ -55,6 +55,7 @@ android {
             // Keep the development build installable beside the upstream app.
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-qr-dev"
+            resValue "string", "app_name", "ScrcpyForAndroid QR Dev"
             buildConfigField "int", "ADB_SERVER_PORT", "5138"
             buildConfigField "int", "SCRCPY_LOCAL_FORWARD_PORT", "7009"
         }
