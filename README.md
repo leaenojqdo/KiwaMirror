@@ -17,6 +17,17 @@
 
 ## Instructions to use (WiFi)
 
+### Wireless debugging QR pairing (Android 11+)
+
+- Open Scrcpy for Android on the phone that will control the other device and tap **Pair with QR code**.
+- On the device to be mirrored, enable **Developer options → Wireless debugging**.
+- Choose **Pair device with QR code** on that device and scan the QR displayed by this app.
+- Keep both phones on the same local Wi-Fi network and leave the QR dialog open until pairing and connection finish.
+- After pairing, the app discovers the separate TLS connection endpoint and starts the existing scrcpy session automatically.
+- The QR secret is temporary and is not saved. The app does not need camera permission because the other phone scans the displayed QR.
+- If QR pairing is unavailable, the existing manual IP/port and ADB terminal workflows remain available.
+
+
 - Make sure both devices are on same local network.
 - Enable **ADB-connect/ADB-wireless/ADB over network** on the device to be mirrored. 
 - Open scrcpy-android app and enter ip address of device to be mirrored.
