@@ -33,7 +33,6 @@ import java.nio.ByteOrder
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.SecureRandom
-import java.security.interfaces.RSAPrivateCrtKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.RSAPublicKeySpec
 import javax.crypto.Cipher
@@ -406,9 +405,17 @@ private class ExistingAdbKeyProvider private constructor(
             val pair = when (parsed) {
                 is PEMKeyPair -> converter.getKeyPair(parsed)
                 is org.bouncycastle.asn1.pkcs.PrivateKeyInfo -> {
+                    // Android's default JCA provider may expose an RSA private key
+                    // as RSAPrivateKey rather than RSAPrivateCrtKey. The ADB PEM
+                    // contains the public exponent, so recover it from PKCS#1 ASN.1
+                    // instead of requiring a provider-specific Java interface.
                     val privateKey = converter.getPrivateKey(parsed)
-                    val rsa = privateKey as? RSAPrivateCrtKey
-                        ?: error("Existing ADB key is not an RSA CRT key")
+                    require(privateKey.algorithm.equals("RSA", ignoreCase = true)) {
+                        "Existing ADB private key is not RSA"
+                    }
+                    val rsa = org.bouncycastle.asn1.pkcs.RSAPrivateKey.getInstance(
+                        parsed.parsePrivateKey(),
+                    )
                     val publicKey = KeyFactory.getInstance("RSA").generatePublic(
                         RSAPublicKeySpec(rsa.modulus, rsa.publicExponent),
                     )
@@ -416,7 +423,7 @@ private class ExistingAdbKeyProvider private constructor(
                 }
                 else -> error("Unsupported ADB private key format")
             }
-            require(pair.private is RSAPrivateCrtKey && pair.public is RSAPublicKey) {
+            require(pair.private.algorithm.equals("RSA", ignoreCase = true) && pair.public is RSAPublicKey) {
                 "Existing ADB key is not an RSA key pair"
             }
             return ExistingAdbKeyProvider(pair)
