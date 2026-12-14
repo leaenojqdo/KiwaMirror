@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#1D2228"
+    android:background="@color/screen_background"
     android:orientation="vertical">
 
     <FrameLayout
@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="80dp"
         android:layout_gravity="top"
-        android:background="#3C93F0">
+        android:background="@color/header_background">
 
         <TextView
             android:id="@+id/app_title"
@@ -25,7 +25,9 @@
             android:gravity="center_vertical"
             android:padding="20dp"
             android:text="Scrcpy For Android"
-            android:textColor="@color/white" />
+            android:textColor="@color/white"
+            android:textSize="22sp"
+            android:textStyle="bold" />
 
     </FrameLayout>
 
@@ -40,10 +42,10 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="20dp"
-            android:layout_marginTop="10dp"
-            android:layout_marginRight="20dp"
-            android:background="#1D2228"
+            android:layout_marginLeft="12dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginRight="12dp"
+            android:background="@color/screen_background"
 
             android:orientation="vertical"
             tools:context=".MainActivity">
@@ -54,7 +56,7 @@
                 android:layout_marginLeft="10dp"
                 android:layout_marginTop="5dp"
                 android:layout_marginRight="10dp"
-                android:background="@color/btn_color_nomal"
+                android:background="@drawable/panel_background"
                 android:orientation="vertical"
                 android:paddingLeft="10dp"
                 android:paddingTop="5dp"
@@ -432,7 +434,7 @@
                 android:layout_marginLeft="10dp"
                 android:layout_marginTop="10dp"
                 android:layout_marginRight="10dp"
-                android:background="@drawable/btn_selector"
+                android:background="@drawable/button_primary_selector"
                 android:text="@string/action_start"
                 android:textColor="@color/white"
                 android:textSize="16sp" />
@@ -444,7 +446,7 @@
                 android:layout_marginLeft="10dp"
                 android:layout_marginTop="8dp"
                 android:layout_marginRight="10dp"
-                android:background="@drawable/btn_selector"
+                android:background="@drawable/button_secondary_selector"
                 android:text="@string/action_pair_qr"
                 android:textColor="@color/white"
                 android:textSize="15sp" />
@@ -507,19 +509,46 @@
                 android:textSize="15sp"
                 android:visibility="gone" />
 
-            <Button
-                android:id="@+id/button_share_log"
+            <LinearLayout
+                android:id="@+id/layout_diagnostics"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
+                android:layout_height="wrap_content"
                 android:layout_marginLeft="10dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="14dp"
                 android:layout_marginRight="10dp"
-                android:layout_marginBottom="20dp"
-                android:background="@drawable/btn_selector"
-                android:text="@string/action_share_log"
-                android:textColor="@color/white"
-                android:textSize="15sp"
-                android:visibility="gone" />
+                android:layout_marginBottom="24dp"
+                android:background="@drawable/panel_background"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/diagnostics_title"
+                    android:textColor="@color/white"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/diagnostics_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/button_share_log"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:background="@drawable/button_secondary_selector"
+                    android:text="@string/action_share_log"
+                    android:textColor="@color/white"
+                    android:textSize="14sp"
+                    android:textAllCaps="false"
+                    android:visibility="visible" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </FrameLayout>
