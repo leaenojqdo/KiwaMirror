@@ -158,7 +158,7 @@ jobs:
         VERSION_CODE: ${{ steps.version.outputs.version_code }}
       run: |
         set -euo pipefail
-        DEBUG_APK="app/build/outputs/apk/scrcpy/debug/KiwaMirror-${VERSION_NAME}-r${VERSION_CODE}-debug.apk"
+        DEBUG_APK="app/build/outputs/apk/scrcpy/debug/KiwaMirror-${VERSION_NAME}-qr-dev-r${VERSION_CODE}-debug.apk"
         RELEASE_APK="app/build/outputs/apk/scrcpy/release/KiwaMirror-${VERSION_NAME}-r${VERSION_CODE}-release.apk"
         test -s "$DEBUG_APK" || { echo "Expected Debug APK missing: $DEBUG_APK" >&2; find app/build/outputs/apk -type f -name '*.apk' -print; exit 1; }
         test -s "$RELEASE_APK" || { echo "Expected Release APK missing: $RELEASE_APK" >&2; find app/build/outputs/apk -type f -name '*.apk' -print; exit 1; }
