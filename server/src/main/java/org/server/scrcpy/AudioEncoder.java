@@ -219,8 +219,8 @@ public class AudioEncoder {
                         try {
                             outputStream.write(packet.toByteArray());
                         } catch (IOException e) {
-                            Ln.e("output stream write faild");
-                            end();
+                            Ln.e("Audio transport write failed; stopping audio encoder", e);
+                            end(3); // A broken transport is fatal; do not restart the encoder on a dead socket.
                         }
                     }
 
