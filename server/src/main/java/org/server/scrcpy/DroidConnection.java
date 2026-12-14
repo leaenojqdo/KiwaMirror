@@ -35,7 +35,9 @@ public final class DroidConnection implements Closeable {
     private static Socket listenAndAccept() throws IOException {
         ServerSocket serverSocket = new ServerSocket();
         serverSocket.setReuseAddress(true);
-        serverSocket.bind(new java.net.InetSocketAddress(7007));
+        // adb forward connects to the device-local loopback. Do not expose this
+        // unauthenticated control/media socket to every interface on the Wi-Fi LAN.
+        serverSocket.bind(new java.net.InetSocketAddress("127.0.0.1", 7007));
         serverSocket.setSoTimeout(30_000);
         try {
             Socket accepted = serverSocket.accept();
@@ -54,11 +56,10 @@ public final class DroidConnection implements Closeable {
 //        if (socket.getInetAddress().toString().equals(ip)) {
 //            connection = new DroidConnection(socket);
 //        }
-        if (!socket.getInetAddress().toString().equals(ip)) {
-            Ln.w("socket connect address != " + ip);
+        if (!socket.getInetAddress().isLoopbackAddress()) {
+            Ln.w("ADB-forwarded scrcpy client is not loopback: " + socket.getInetAddress());
         }
-        // 判断 socket 有一个正确的地址
-        if (!socket.getInetAddress().toString().isEmpty()) {
+        if (socket.isConnected() && !socket.isClosed()) {
             connection = new DroidConnection(socket);
         }
         return connection;
