@@ -237,13 +237,14 @@
     <string name="engine_official_loading">Checking the latest official Genymobile release…</string>
     <string name="engine_official_latest">Latest official release: %1$s · reference only</string>
     <string name="engine_official_unavailable">Official release information is temporarily unavailable.</string>
-    <string name="engine_official_staging_note">Official Genymobile releases are downloaded from GitHub and verified with SHA-256 before they can be activated. KiwaMirror keeps the bundled engine available as a fallback.</string>
+    <string name="engine_official_staging_note">Official Genymobile releases are downloaded from GitHub and SHA-256 verified. Only v5.1 is currently enabled for activation; other versions remain blocked until their protocol is validated. The bundled KiwaMirror engine stays available as a fallback.</string>
     <string name="engine_official_empty">No verified official server packages found.</string>
     <string name="engine_official_staged">Verified and installed · %1$d KB</string>
     <string name="engine_official_available">Official Android server · %1$d KB · SHA-256 will be verified</string>
     <string name="engine_official_download">Download and verify</string>
     <string name="engine_official_verified">Official server downloaded and SHA-256 verified.</string>
     <string name="engine_official_activate">Activate this version</string>
+    <string name="engine_official_unsupported">Downloaded · %1$d KB · protocol not validated</string>
     <string name="engine_official_selected">Genymobile engine activated.</string>
     <string name="engine_official_active_desc">This verified Genymobile release is the active engine. The bundled KiwaMirror engine remains available for rollback.</string>
 </resources>

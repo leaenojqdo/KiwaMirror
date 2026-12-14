@@ -25,8 +25,8 @@ android {
         buildConfigField "int", "ADB_SERVER_PORT", "5137"
         buildConfigField "int", "SCRCPY_LOCAL_FORWARD_PORT", "7008"
         buildConfigField "int", "KIWA_ENGINE_PROTOCOL", "1"
-        versionCode = 40
-        versionName = "1.8.2"
+        versionCode = 41
+        versionName = "1.8.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

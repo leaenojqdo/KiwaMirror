@@ -199,13 +199,14 @@
     <string name="engine_official_loading">Consultando la última versión oficial de Genymobile…</string>
     <string name="engine_official_latest">Última versión oficial: %1$s · solo referencia</string>
     <string name="engine_official_unavailable">La información de versiones oficiales no está disponible temporalmente.</string>
-    <string name="engine_official_staging_note">Las versiones oficiales de Genymobile se descargan de GitHub y se verifican con SHA-256 antes de activarlas. El motor integrado de KiwaMirror permanece disponible como alternativa.</string>
+    <string name="engine_official_staging_note">Las versiones oficiales de Genymobile se descargan de GitHub y se verifican con SHA-256. Por ahora solo v5.1 está habilitada para activarse; las demás quedan bloqueadas hasta validar su protocolo. El motor integrado de KiwaMirror sigue disponible.</string>
     <string name="engine_official_empty">No se encontraron paquetes oficiales verificables.</string>
     <string name="engine_official_staged">Verificado e instalado · %1$d KB</string>
     <string name="engine_official_available">Servidor Android oficial · %1$d KB · se verificará SHA-256</string>
     <string name="engine_official_download">Descargar y verificar</string>
     <string name="engine_official_verified">Servidor oficial descargado y SHA-256 verificado.</string>
     <string name="engine_official_activate">Activar esta versión</string>
+    <string name="engine_official_unsupported">Descargado · %1$d KB · protocolo aún no validado</string>
     <string name="engine_official_selected">Motor Genymobile activado.</string>
     <string name="engine_official_active_desc">Esta versión verificada de Genymobile es el motor activo. El motor integrado de KiwaMirror sigue disponible para volver atrás.</string>
 </resources>

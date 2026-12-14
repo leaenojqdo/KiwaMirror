@@ -89,39 +89,53 @@ public class EngineManagerActivity extends Activity {
         }
         for (EngineManager.OfficialRelease release : releases) {
             boolean installed = EngineManager.isOfficialInstalled(this, release.tag);
-            boolean active = EngineManager.isOfficialSelected(this)
+            boolean compatible = EngineManager.isOfficialCompatible(release.tag);
+            boolean active = compatible && EngineManager.isOfficialSelected(this)
                     && release.tag.equals(EngineManager.selectedOfficialTag(this));
-            String detail = getString(installed ? R.string.engine_official_staged : R.string.engine_official_available,
-                    (int)(release.size / 1024));
+            String detail;
+            if (!compatible && installed) {
+                detail = getString(R.string.engine_official_unsupported, (int)(release.size / 1024));
+            } else {
+                detail = getString(installed ? R.string.engine_official_staged : R.string.engine_official_available,
+                        (int)(release.size / 1024));
+            }
             if (active) detail += " · " + getString(R.string.engine_active);
-            View.OnClickListener action = active ? null : installed ? v -> {
-                try {
-                    EngineManager.selectOfficial(this, release.tag);
-                    Toast.makeText(this,R.string.engine_official_selected,Toast.LENGTH_SHORT).show();
-                    load();
-                } catch (Exception e) {
-                    Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show();
-                }
-            } : v -> {
-                if (downloadInProgress) return;
-                downloadInProgress = true;
-                Toast.makeText(this,R.string.engine_download_started,Toast.LENGTH_SHORT).show();
-                new Thread(() -> {
+
+            View.OnClickListener action = null;
+            String actionLabel = null;
+            if (!installed) {
+                action = v -> downloadOfficialRelease(release);
+                actionLabel = getString(R.string.engine_official_download);
+            } else if (compatible && !active) {
+                action = v -> {
                     try {
-                        EngineManager.downloadOfficialServer(this, release);
-                        runOnUiThread(() -> { Toast.makeText(this,R.string.engine_official_verified,Toast.LENGTH_LONG).show(); load(); });
+                        EngineManager.selectOfficial(this, release.tag);
+                        Toast.makeText(this,R.string.engine_official_selected,Toast.LENGTH_SHORT).show();
+                        load();
                     } catch (Exception e) {
-                        runOnUiThread(() -> Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show());
-                    } finally {
-                        downloadInProgress = false;
+                        Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show();
                     }
-                },"Genymobile-ServerDownload").start();
-            };
-            String actionLabel = active ? null : installed
-                    ? getString(R.string.engine_official_activate)
-                    : getString(R.string.engine_official_download);
-            card("scrcpy " + release.tag, detail, action, actionLabel);
+                };
+                actionLabel = getString(R.string.engine_official_activate);
+            }
+            card("scrcpy " + release.tag, detail, active ? null : action, actionLabel);
         }
+    }
+
+    private void downloadOfficialRelease(EngineManager.OfficialRelease release) {
+        if (downloadInProgress) return;
+        downloadInProgress = true;
+        Toast.makeText(this,R.string.engine_download_started,Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                EngineManager.downloadOfficialServer(this, release);
+                runOnUiThread(() -> { Toast.makeText(this,R.string.engine_official_verified,Toast.LENGTH_LONG).show(); load(); });
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show());
+            } finally {
+                downloadInProgress = false;
+            }
+        },"Genymobile-ServerDownload").start();
     }
 
     private void showReleases(List<EngineManager.Release> releases){

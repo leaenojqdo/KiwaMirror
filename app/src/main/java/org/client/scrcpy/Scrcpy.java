@@ -59,6 +59,7 @@ public class Scrcpy extends Service {
     private final int[] remote_dev_resolution = new int[2];
     private final int[] remote_video_resolution = new int[2];
     private volatile boolean socket_status = false;
+    private volatile boolean connectionFailed = false;
 
     private String videoMimeType = "video/avc";
 
@@ -133,6 +134,8 @@ public class Scrcpy extends Service {
                       int delay, boolean enableAudio, String videoCodec,
                       String remoteSerial, int bitRate, int maxFps) {
         if (EngineManager.isOfficialSelected(this)) {
+            connectionFailed = false;
+            socket_status = false;
             String[] localInfo = Util.getServerHostAndPort(serverAdr);
             this.serverHost = localInfo[0];
             this.serverPort = Integer.parseInt(localInfo[1]);
@@ -167,9 +170,11 @@ public class Scrcpy extends Service {
                     deliveredInitialSize = true;
                 }
                 @Override public void onFailure(Throwable error) {
+                    boolean wasConnected = socket_status;
                     socket_status = false;
+                    connectionFailed = true;
                     Log.e("Scrcpy", "Genymobile session disconnected", error);
-                    if (serviceCallbacks != null) serviceCallbacks.errorDisconnect();
+                    if (wasConnected && serviceCallbacks != null) serviceCallbacks.errorDisconnect();
                 }
             });
             genymobileSession.start();
@@ -179,6 +184,8 @@ public class Scrcpy extends Service {
     }
 
     public void start(Surface surface, String serverAdr, int screenHeight, int screenWidth, int delay, boolean enableAudio, String videoCodec) {
+        connectionFailed = false;
+        socket_status = false;
         String[] serverInfo = Util.getServerHostAndPort(serverAdr);
         this.serverHost = serverInfo[0];
         this.serverPort = Integer.parseInt(serverInfo[1]);
@@ -390,6 +397,10 @@ public class Scrcpy extends Service {
         return socket_status;
     }
 
+    public boolean hasConnectionFailed() {
+        return connectionFailed;
+    }
+
     public void sendKeyevent(int keycode) {
         GenymobileSession official = genymobileSession;
         if (official != null) {
@@ -480,6 +491,7 @@ public class Scrcpy extends Service {
                     attempts--;
                     if (attempts <= 0) {
                         socket_status = false;
+                        connectionFailed = true;
 
                         if (serviceCallbacks != null) {
                             serviceCallbacks.errorDisconnect();

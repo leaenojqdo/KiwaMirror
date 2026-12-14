@@ -51,14 +51,22 @@ public final class EngineManager {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SELECTED_OFFICIAL, "");
     }
 
+    /** The client protocol adapter is currently pinned and tested against v5.1 only. */
+    public static boolean isOfficialCompatible(String tag) {
+        return "v5.1".equals(tag);
+    }
+
     public static boolean isOfficialSelected(Context c) {
         if (!"genymobile".equals(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(SELECTED_ENGINE, ""))) return false;
         String tag = selectedOfficialTag(c);
-        return !TextUtils.isEmpty(tag) && getOfficialServerJar(c, tag) != null;
+        return isOfficialCompatible(tag) && getOfficialServerJar(c, tag) != null;
     }
 
     public static void selectOfficial(Context c, String tag) {
+        if (!isOfficialCompatible(tag)) {
+            throw new IllegalStateException("This Genymobile protocol version is not supported by the current client adapter");
+        }
         if (getOfficialServerJar(c, tag) == null) {
             throw new IllegalStateException("Genymobile server is not installed or failed verification");
         }

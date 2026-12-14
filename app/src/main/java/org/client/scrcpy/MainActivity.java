@@ -164,7 +164,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                     long connectionTimeout = EngineManager.isOfficialSelected(MainActivity.this)
                             ? 30000L : SendCommands.WAIT_TIME;
                     boolean success = AdbHelper.executeWithTimeout(() -> {
-                        while (!scrcpy.check_socket_connection()) {
+                        while (!scrcpy.check_socket_connection() && !scrcpy.hasConnectionFailed()) {
                             try {
                                 Thread.sleep(10);
                             } catch (InterruptedException e) {
@@ -174,7 +174,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                     }, connectionTimeout, TimeUnit.MILLISECONDS);
                     ThreadUtils.post(() -> {
                         Progress.closeDialog();
-                        if (!success) {
+                        if (!success || !scrcpy.check_socket_connection()) {
                             if (serviceBound) {
                                 showMainView();
                             }
@@ -1397,7 +1397,8 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             if (EngineManager.isOfficialSelected(this)) {
                 Progress.showDialog(MainActivity.this, getString(R.string.please_wait));
                 ThreadUtils.workPost(() -> {
-                    if (autoResolutionEnabled) {
+                    boolean online = AdbHelper.isDeviceOnline(App.mContext, serverHost, serverPort);
+                    if (online && autoResolutionEnabled) {
                         ResolutionHelper.AutoResolution autoResolution =
                                 ResolutionHelper.computeAuto(context, serverAdr);
                         screenWidth = autoResolution.displayWidth;
@@ -1406,8 +1407,6 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                         ThreadUtils.post(() -> updateResolutionInfoText(
                                 formatResolutionMessage(autoResolution, false)));
                     }
-                    AdbHelper.adbCmd(App.mContext, "connect", serverHost + ":" + serverPort);
-                    boolean online = AdbHelper.isDeviceOnline(App.mContext, serverHost, serverPort);
                     ThreadUtils.post(() -> {
                         Progress.closeDialog();
                         if (!online) {

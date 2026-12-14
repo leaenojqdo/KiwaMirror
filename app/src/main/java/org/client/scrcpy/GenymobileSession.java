@@ -11,6 +11,7 @@ import org.client.scrcpy.decoder.AudioDecoder;
 import org.client.scrcpy.decoder.VideoDecoder;
 import org.client.scrcpy.model.VideoPacket;
 import org.client.scrcpy.utils.AdbHelper;
+import org.client.scrcpy.utils.SessionLog;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -55,7 +56,6 @@ public final class GenymobileSession {
     private final AudioDecoder audioDecoder;
     private final Listener listener;
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private final AtomicBoolean forwardCleanupStarted = new AtomicBoolean(false);
 
     private volatile Surface surface;
     private volatile Socket videoSocket;
@@ -104,6 +104,7 @@ public final class GenymobileSession {
 
     private void run() {
         try {
+            if (!running.get()) return;
             if (TextUtils.isEmpty(serial) || TextUtils.isEmpty(tag)) {
                 throw new IllegalArgumentException("Missing Genymobile device or release selection");
             }
@@ -119,18 +120,29 @@ public final class GenymobileSession {
 
             String push = AdbHelper.adbCmd(context, "-s", serial, "push",
                     serverJar.getAbsolutePath(), remoteJar);
+            if (!running.get()) return;
             if (push == null || push.toLowerCase(Locale.US).contains("failed")) {
                 throw new IOException("Could not push official scrcpy server: " + push);
             }
+            SessionLog.i("Genymobile server pushed: " + remoteJar);
 
             AdbHelper.adbCmd(context, "-s", serial, "forward", "--remove", "tcp:" + localPort);
+            if (!running.get()) return;
             String forward = AdbHelper.adbCmd(context, "-s", serial, "forward",
                     "tcp:" + localPort, "localabstract:" + socketName);
-            if (forward == null || forward.toLowerCase(Locale.US).contains("error")) {
+            if (!running.get()) {
+                removeForward();
+                return;
+            }
+            String forwardLower = forward == null ? "" : forward.toLowerCase(Locale.US);
+            if (forward == null || forwardLower.contains("error")
+                    || forwardLower.contains("cannot") || forwardLower.contains("failed")) {
                 throw new IOException("Could not create Genymobile ADB forward: " + forward);
             }
+            SessionLog.i("Genymobile ADB forward ready: tcp:" + localPort + " -> " + socketName);
 
             startRemoteServer(remoteJar, tag, scid, videoCodec);
+            if (!running.get()) return;
             videoSocket = connectForwarded();
             if (audioEnabled) audioSocket = connectForwarded();
             controlSocket = connectForwarded();
@@ -152,6 +164,8 @@ public final class GenymobileSession {
                 throw new IOException("Genymobile server did not send video session metadata");
             }
             updateSize(initialMeta.sessionMeta.width, initialMeta.sessionMeta.height);
+            SessionLog.i("Genymobile handshake device=" + deviceName + " codec="
+                    + (hevc ? "h265" : "h264") + " video=" + width + "x" + height);
 
             if (audioEnabled && audioSocket != null) {
                 DataInputStream audioInput = new DataInputStream(audioSocket.getInputStream());
@@ -179,6 +193,7 @@ public final class GenymobileSession {
         } catch (Throwable error) {
             if (running.get()) {
                 Log.e(TAG, "Genymobile engine failed", error);
+                SessionLog.e("Genymobile engine failed", error);
                 if (listener != null) listener.onFailure(error);
             }
             stop();
@@ -220,7 +235,10 @@ public final class GenymobileSession {
                     Log.e(TAG, "Genymobile server process exited unexpectedly: " + output);
                 }
             } catch (Throwable error) {
-                if (running.get()) Log.e(TAG, "Genymobile ADB server command failed", error);
+                if (running.get()) {
+                    Log.e(TAG, "Genymobile ADB server command failed", error);
+                    SessionLog.e("Genymobile ADB server command failed", error);
+                }
             }
         }, "KiwaMirror-GenymobileServer");
         serverThread.setDaemon(true);
@@ -413,6 +431,7 @@ public final class GenymobileSession {
 
     private void fail(Throwable error) {
         if (!running.compareAndSet(true, false)) return;
+        SessionLog.e("Genymobile media/control stream failed", error);
         if (listener != null) listener.onFailure(error);
         closeSockets();
         stopDecoders();
@@ -421,13 +440,13 @@ public final class GenymobileSession {
 
     public void stop() {
         boolean wasRunning = running.getAndSet(false);
+        if (wasRunning) SessionLog.i("Stopping Genymobile session " + tag);
         closeSockets();
         if (wasRunning) stopDecoders();
         removeForward();
     }
 
     private void removeForward() {
-        if (!forwardCleanupStarted.compareAndSet(false, true)) return;
         Thread cleanup = new Thread(() ->
                 AdbHelper.adbCmd(context, "-s", serial, "forward", "--remove", "tcp:" + localPort),
                 "KiwaMirror-GenymobileCleanup");
