@@ -38,6 +38,7 @@ public class ScreenEncoder implements Device.RotationListener {
     private final AtomicBoolean rotationChanged = new AtomicBoolean();
 
     private final AtomicBoolean requestKeyFrame = new AtomicBoolean(false);
+    private final AtomicBoolean stopRequested = new AtomicBoolean(false);
 
     private int bitRate;
     private int frameRate;
@@ -266,6 +267,10 @@ public class ScreenEncoder implements Device.RotationListener {
         requestKeyFrame.set(true);
     }
 
+    public void requestStop() {
+        stopRequested.set(true);
+    }
+
     /**
      * 开启音频流转发
      *
@@ -380,7 +385,7 @@ public class ScreenEncoder implements Device.RotationListener {
                         surface.release();
                     }
                 }
-            } while (alive);
+            } while (alive && !stopRequested.get());
         } finally {
             Log.d("ScreenCapture", "streamScreen 退出了");
             capture.release();
@@ -417,7 +422,7 @@ public class ScreenEncoder implements Device.RotationListener {
         boolean gotFrame = false;
         int noFrameCount = 0;
         MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
-        while (!consumeRotationChange() && !eof) {
+        while (!consumeRotationChange() && !eof && !stopRequested.get()) {
             // Dopo il primo frame non uccidere l'encoder se lo schermo è fermo:
             // REPEAT_FRAME può non arrivare e un timeout corto causa restart + lag.
             int timeoutUs = gotFrame ? 100_000 : 1_000_000;
@@ -479,6 +484,6 @@ public class ScreenEncoder implements Device.RotationListener {
             }
         }
 
-        return !eof;
+        return !eof && !stopRequested.get();
     }
 }
