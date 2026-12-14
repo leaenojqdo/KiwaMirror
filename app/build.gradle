@@ -24,8 +24,8 @@ android {
         targetSdk = 36
         buildConfigField "int", "ADB_SERVER_PORT", "5137"
         buildConfigField "int", "SCRCPY_LOCAL_FORWARD_PORT", "7008"
-        versionCode = 38
-        versionName = "1.8.0"
+        versionCode = 39
+        versionName = "1.8.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

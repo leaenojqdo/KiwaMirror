@@ -870,6 +870,17 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         delayControl = getResources().getIntArray(R.array.options_delay_values)[delayControlSpinner.getSelectedItemPosition()];
         videoEncoder = encoderEdit.getText() == null ? "" : encoderEdit.getText().toString().trim();
         PreUtils.put(context, Constant.PREFERENCE_VIDEO_ENCODER, videoEncoder);
+
+        // Record both the selected UI values and the final values passed to the server.
+        SessionLog.i("Applied config resolution=" + resolutionValue
+                + " auto=" + autoResolutionEnabled
+                + " maxSize=" + Math.max(screenHeight, screenWidth)
+                + " bitrate=" + videoBitrate
+                + " codec=" + videoCodec
+                + " fps=" + videoFrameRate
+                + " delay=" + delayControl
+                + " encoder=" + (TextUtils.isEmpty(videoEncoder) ? "<default>" : videoEncoder)
+                + " audio=" + audioEnableSwitch.isChecked());
     }
 
     private String[] getHistoryList() {
