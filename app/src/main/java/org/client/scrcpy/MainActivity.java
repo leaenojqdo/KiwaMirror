@@ -244,6 +244,9 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (PreUtils.get(this, "keep_screen_on", false)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         this.context = this;
         usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
         setTitle(getString(R.string.app_name));

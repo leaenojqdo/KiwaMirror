@@ -20,7 +20,12 @@ public class SettingActivity extends Activity {
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
     private GradientDrawable panel(){GradientDrawable d=new GradientDrawable();d.setColor(Color.rgb(23,36,50));d.setCornerRadius(dp(16));d.setStroke(dp(1),Color.rgb(43,63,82));return d;}
-    @Override protected void onCreate(Bundle state){super.onCreate(state);render();}
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);
+        if(PreUtils.get(this,"keep_screen_on",false))
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        render();
+    }
     private void render(){
         getWindow().setStatusBarColor(Color.rgb(12,20,30));getWindow().setNavigationBarColor(Color.rgb(12,20,30));
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.rgb(12,20,30));

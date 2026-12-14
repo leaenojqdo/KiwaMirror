@@ -28,7 +28,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="WIRELESS DISPLAY CONTROL"
+            android:text="@string/home_header_subtitle"
             android:textColor="@color/text_secondary"
             android:textSize="10sp"
             android:letterSpacing="0.12" />
@@ -40,7 +40,7 @@
         android:layout_height="match_parent"
         android:layout_gravity="top"
         android:layout_marginTop="80dp"
-        android:layout_marginBottom="78dp"
+        android:layout_marginBottom="84dp"
         android:clipToPadding="false"
         android:fillViewport="false">
 
@@ -58,7 +58,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginLeft="4dp"
                 android:layout_marginBottom="8dp"
-                android:text="CONNECT A DEVICE"
+                android:text="@string/home_section_connection"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -105,7 +105,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:layout_marginBottom="6dp"
-                    android:text="ADB address · IP:PORT"
+                    android:text="@string/home_address_hint"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -183,7 +183,7 @@
                 android:layout_marginLeft="4dp"
                 android:layout_marginTop="20dp"
                 android:layout_marginBottom="8dp"
-                android:text="STREAM SETTINGS"
+                android:text="@string/section_stream_quality"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -257,6 +257,27 @@
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="4dp"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/section_audio"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <Switch
+                android:id="@+id/switch_audio_enable"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:background="@drawable/panel_background"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp"
+                android:text="@string/switch_audio"
+                android:textColor="@color/white"
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/btn_more_settings"
@@ -358,17 +379,6 @@
                     android:paddingLeft="14dp"
                     android:paddingRight="14dp"
                     android:text="@string/switch1"
-                    android:textColor="@color/white"
-                    android:textSize="13sp" />
-                <Switch
-                    android:id="@+id/switch_audio_enable"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/panel_background"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
-                    android:text="@string/switch_audio"
                     android:textColor="@color/white"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -474,6 +484,7 @@
         android:paddingBottom="6dp">
         <LinearLayout
             android:id="@+id/nav_home"
+            android:background="@drawable/nav_item_selected"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"

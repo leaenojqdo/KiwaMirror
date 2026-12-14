@@ -44,6 +44,10 @@ public class ScreenCapture {
                 Ln.i("Display: using legacy SurfaceControl API (layerStack=" + layerStack + ")");
                 return;
             } catch (Exception legacyException) {
+                if (display != null) {
+                    try { SurfaceControl.destroyDisplay(display); } catch (Exception ignored) { }
+                    display = null;
+                }
                 Ln.e("Legacy SurfaceControl capture unavailable; trying DisplayManager", legacyException);
             }
         }
@@ -66,6 +70,10 @@ public class ScreenCapture {
                 Ln.i("Display: using SurfaceControl API (layerStack=" + layerStack + ")");
                 return;
             } catch (Exception surfaceControlException) {
+                if (display != null) {
+                    try { SurfaceControl.destroyDisplay(display); } catch (Exception ignored) { }
+                    display = null;
+                }
                 Ln.e("SurfaceControl capture failed, trying AUTO_MIRROR VirtualDisplay", surfaceControlException);
             }
         }

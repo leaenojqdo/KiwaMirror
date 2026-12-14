@@ -227,4 +227,7 @@
     <string name="engine_selected_toast">Engine selected</string>
     <string name="engine_installed_toast">Verified engine installed and activated</string>
     <string name="engine_install_failed">Install failed: %1$s</string>
+    <string name="engine_official_loading">Checking the latest official Genymobile release…</string>
+    <string name="engine_official_latest">Latest official release: %1$s · reference only</string>
+    <string name="engine_official_unavailable">Official release information is temporarily unavailable.</string>
 </resources>

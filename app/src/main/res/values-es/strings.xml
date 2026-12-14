@@ -189,4 +189,7 @@
     <string name="engine_selected_toast">Motor seleccionado</string>
     <string name="engine_installed_toast">Motor verificado, instalado y activado</string>
     <string name="engine_install_failed">Error al instalar: %1$s</string>
+    <string name="engine_official_loading">Consultando la última versión oficial de Genymobile…</string>
+    <string name="engine_official_latest">Última versión oficial: %1$s · solo referencia</string>
+    <string name="engine_official_unavailable">La información de versiones oficiales no está disponible temporalmente.</string>
 </resources>

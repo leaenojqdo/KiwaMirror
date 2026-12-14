@@ -66,6 +66,17 @@ public final class EngineManager {
         }
     }
 
+    public static String fetchOfficialLatest() throws Exception {
+        HttpURLConnection c = open("https://api.github.com/repos/Genymobile/scrcpy/releases?per_page=1");
+        try {
+            JSONArray releases = new JSONArray(readText(c.getInputStream()));
+            if (releases.length() == 0) return "unknown";
+            return releases.getJSONObject(0).optString("tag_name", "unknown");
+        } finally {
+            c.disconnect();
+        }
+    }
+
     public static List<Release> fetchReleases() throws Exception {
         HttpURLConnection c = open(API);
         try {

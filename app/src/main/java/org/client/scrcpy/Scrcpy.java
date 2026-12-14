@@ -341,8 +341,7 @@ public class Scrcpy extends Service {
         DataInputStream dataInputStream = null;
         DataOutputStream dataOutputStream = null;
         Socket socket = null;
-        boolean firstConnect = true;
-        int attempts = 50;
+        int attempts = 8;
         while (attempts > 0 && LetServceRunning.get()) {
             try {
                 Log.e("Scrcpy", "Connecting to " + LOCAL_IP);
@@ -358,12 +357,8 @@ public class Scrcpy extends Service {
 
                 Log.e("Scrcpy", "Connecting to " + LOCAL_IP + " success");
 
-                // Keep the first socket open long enough for the server handshake:
                 // ADB forward may report connected before app_process has finished listening.
-                if (firstConnect) {
-                    firstConnect = false;
-                    attempts = 8;
-                }
+                // Keep the socket for the bounded handshake read below.
                 dataInputStream = new DataInputStream(socket.getInputStream());
                 dataOutputStream = new DataOutputStream(socket.getOutputStream());
                 // SocketInputStream.available() is not a reliable readiness test: it may
@@ -374,7 +369,6 @@ public class Scrcpy extends Service {
                 byte[] buf = new byte[16];
                 dataInputStream.readFully(buf, 0, buf.length);
                 socket.setSoTimeout(10000);
-                attempts = 8; // Keep a bounded reconnect budget after a successful handshake.
                 int[] handshake = new int[4];
                 for (int i = 0; i < handshake.length; i++) {
                     handshake[i] = (((int) (buf[i * 4]) << 24) & 0xFF000000) |

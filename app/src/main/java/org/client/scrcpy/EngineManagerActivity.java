@@ -19,6 +19,7 @@ import java.util.List;
 public class EngineManagerActivity extends Activity {
     private LinearLayout content;
     private TextView loading;
+    private volatile boolean downloadInProgress = false;
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
     private GradientDrawable panel(){GradientDrawable d=new GradientDrawable();d.setColor(Color.rgb(23,36,50));d.setCornerRadius(dp(16));d.setStroke(dp(1),Color.rgb(43,63,82));return d;}
@@ -53,6 +54,17 @@ public class EngineManagerActivity extends Activity {
             catch(Exception e){runOnUiThread(()->{if(loading!=null)loading.setText(getString(R.string.engine_load_failed,e.getMessage()));});}
         },"KiwaMirror-EngineCatalog").start();
         section(getString(R.string.engine_official_section));
+        TextView officialLatest = text(getString(R.string.engine_official_loading),12,Color.rgb(163,184,203));
+        officialLatest.setPadding(dp(4),0,dp(4),dp(8));
+        content.addView(officialLatest);
+        new Thread(()->{
+            try {
+                String tag = EngineManager.fetchOfficialLatest();
+                runOnUiThread(()->officialLatest.setText(getString(R.string.engine_official_latest,tag)));
+            } catch(Exception e) {
+                runOnUiThread(()->officialLatest.setText(getString(R.string.engine_official_unavailable)));
+            }
+        },"KiwaMirror-OfficialReleaseInfo").start();
         card(getString(R.string.engine_official_title),getString(R.string.engine_official_desc),
                 v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Genymobile/scrcpy/releases")));}catch(Exception ignored){}},
                 getString(R.string.engine_view_official));
@@ -70,10 +82,18 @@ public class EngineManagerActivity extends Activity {
                     getSharedPreferences("kiwamirror_engine",MODE_PRIVATE).edit().putString("selected_tag",r.tag).apply();
                     Toast.makeText(this,R.string.engine_selected_toast,Toast.LENGTH_SHORT).show();load();
                 }else{
+                    if(downloadInProgress)return;
+                    downloadInProgress=true;
                     Toast.makeText(this,R.string.engine_download_started,Toast.LENGTH_SHORT).show();
-                    new Thread(()->{try{EngineManager.downloadAndInstall(this,r);runOnUiThread(()->{
-                        Toast.makeText(this,R.string.engine_installed_toast,Toast.LENGTH_LONG).show();load();});}
-                        catch(Exception e){runOnUiThread(()->Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show());}
+                    new Thread(()->{
+                        try {
+                            EngineManager.downloadAndInstall(this,r);
+                            runOnUiThread(()->{Toast.makeText(this,R.string.engine_installed_toast,Toast.LENGTH_LONG).show();load();});
+                        } catch(Exception e) {
+                            runOnUiThread(()->Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show());
+                        } finally {
+                            downloadInProgress=false;
+                        }
                     },"KiwaMirror-EngineDownload").start();
                 }
             },installed?(active?getString(R.string.engine_active):getString(R.string.engine_select)):getString(R.string.engine_download));
