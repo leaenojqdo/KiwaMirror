@@ -27,7 +27,7 @@ public class AudioDecoder {
     private static final String TAG = "Scrcpy";
     private static final int SAMPLE_RATE = 48000;
     private static final int CHANNEL_COUNT = 2;
-    private static final int INPUT_QUEUE_CAPACITY = 24;
+    private static final int INPUT_QUEUE_CAPACITY = 12;
 
     private volatile Worker worker;
 
