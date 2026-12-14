@@ -131,4 +131,5 @@
     <item>30</item>
     <item>15</item>
   </integer-array>
+    <string name="devices_open">保存済みデバイス</string><string name="devices_title">KiwaMirror デバイス</string><string name="devices_subtitle">以前接続したデバイス。カードをタップして接続するか、⋮ から操作します。</string><string name="devices_empty">保存済みデバイスはありません。接続に成功するとここに表示されます。</string><string name="devices_unknown_model">モデル不明</string><string name="devices_last_connected">最終接続: %1$s</string><string name="devices_connect">接続</string><string name="devices_settings">デバイス設定</string><string name="devices_rename">名前を変更</string><string name="devices_remove">デバイスを削除</string><string name="devices_remove_confirm">%1$s を保存済みデバイスから削除しますか？</string><string name="save">保存</string>
 </resources>
