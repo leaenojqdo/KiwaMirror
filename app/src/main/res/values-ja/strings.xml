@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app_name">ScrcpyForAndroid</string>
-  <string name="app_title">Scrcpy For Android</string>
+  <string name="app_name">KiwaMirror</string>
+  <string name="app_title">KiwaMirror</string>
   <string name="label_server_ip">リモートデバイス IP アドレス、例: 192.168.0.73</string>
   <string name="status_online">オンライン</string>
   <string name="status_offline">オフライン</string>
