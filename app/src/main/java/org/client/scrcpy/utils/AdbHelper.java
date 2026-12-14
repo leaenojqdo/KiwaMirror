@@ -207,6 +207,28 @@ public class AdbHelper {
         return adbCmd(mContext, true, cmd);
     }
 
+    /** Execute ADB while preserving both stdout and stderr for long-running server diagnostics. */
+    public static int adbCmdWithListener(Context mContext, ExecUtil.AdbOutputListener listener, String... cmd) {
+        if (mContext == null || cmd == null) {
+            if (listener != null) {
+                listener.onLine("ADB context or command is missing", true);
+                listener.onComplete(-1);
+            }
+            return -1;
+        }
+        String[] cmds = new String[cmd.length + 1];
+        cmds[0] = mContext.getApplicationInfo().nativeLibraryDir + "/libadb.so";
+        System.arraycopy(cmd, 0, cmds, 1, cmd.length);
+        HashMap<String, String> env = new HashMap<>();
+        env.put("HOME", mContext.getFilesDir().getAbsolutePath());
+        env.put("TMPDIR", mContext.getCacheDir().getAbsolutePath());
+        env.put("ANDROID_ADB_SERVER_PORT", String.valueOf(BuildConfig.ADB_SERVER_PORT));
+        File keyDir = new File(mContext.getFilesDir().getAbsolutePath(), ".android");
+        env.put("ADB_VENDOR_KEYS", keyDir.getAbsolutePath());
+        genKeyFile(mContext);
+        return ExecUtil.execAdbWithListener(cmds, env, mContext.getFilesDir(), listener);
+    }
+
     private static String adbCmd(Context mContext, boolean checkKeyFile, String... cmd) {
         if (cmd == null) {
             return "";
