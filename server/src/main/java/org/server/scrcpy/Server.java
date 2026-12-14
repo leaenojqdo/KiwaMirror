@@ -3,10 +3,17 @@ package org.server.scrcpy;
 import org.server.scrcpy.util.Workarounds;
 
 import java.io.IOException;
+import java.net.BindException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Server {
 
     private static String ip = null;
+    private static final AtomicBoolean stopRequested = new AtomicBoolean(false);
+
+    public static void requestShutdown() {
+        stopRequested.set(true);
+    }
 
     private Server() {
         // not instantiable
@@ -16,12 +23,13 @@ public final class Server {
         Workarounds.apply();  // init content
 
         ip = options.getIp();
+        stopRequested.set(false);
         final Device device = new Device(options);
 
         // Keep the shell-side server alive while the client reconnects. The
         // previous implementation accepted exactly one socket and exited as
         // soon as that session was interrupted, making client-side retries useless.
-        while (!Thread.currentThread().isInterrupted()) {
+        while (!Thread.currentThread().isInterrupted() && !stopRequested.get()) {
             try (DroidConnection connection = DroidConnection.open(ip)) {
                 ScreenEncoder screenEncoder = new ScreenEncoder(options);
                 startEventController(device, connection, screenEncoder);
@@ -32,6 +40,10 @@ public final class Server {
                     Ln.e("Screen session ended; waiting for client reconnect", e);
                 }
             } catch (IOException e) {
+                if (e instanceof BindException) {
+                    Ln.w("Another scrcpy server session already owns port 7007; this instance will exit");
+                    break;
+                }
                 Ln.e("Unable to establish scrcpy client session; retrying", e);
                 try {
                     Thread.sleep(250);
