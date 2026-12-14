@@ -17,20 +17,28 @@ public final class Server {
 
         ip = options.getIp();
         final Device device = new Device(options);
-        try (DroidConnection connection = DroidConnection.open(ip)) {
-            ScreenEncoder screenEncoder = new ScreenEncoder(options);
 
-            // asynchronous
-            startEventController(device, connection, screenEncoder);
+        // Keep the shell-side server alive while the client reconnects. The
+        // previous implementation accepted exactly one socket and exited as
+        // soon as that session was interrupted, making client-side retries useless.
+        while (!Thread.currentThread().isInterrupted()) {
+            try (DroidConnection connection = DroidConnection.open(ip)) {
+                ScreenEncoder screenEncoder = new ScreenEncoder(options);
+                startEventController(device, connection, screenEncoder);
 
-            try {
-                // synchronous
-                screenEncoder.streamScreen(options, device, connection.getOutputStream());
+                try {
+                    screenEncoder.streamScreen(options, device, connection.getOutputStream());
+                } catch (IOException e) {
+                    Ln.w("Screen session ended; waiting for client reconnect", e);
+                }
             } catch (IOException e) {
-                e.printStackTrace();
-                // this is expected on close
-                Ln.d("Screen streaming stopped");
-
+                Ln.w("Unable to establish scrcpy client session; retrying", e);
+                try {
+                    Thread.sleep(250);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
         }
     }
