@@ -192,4 +192,10 @@
     <string name="engine_official_loading">Consultando la última versión oficial de Genymobile…</string>
     <string name="engine_official_latest">Última versión oficial: %1$s · solo referencia</string>
     <string name="engine_official_unavailable">La información de versiones oficiales no está disponible temporalmente.</string>
+    <string name="engine_official_staging_note">Los archivos oficiales se descargan de Genymobile y se verifican con SHA-256. Se guardan preparados; aún se necesita un cliente compatible para activarlos.</string>
+    <string name="engine_official_empty">No se encontraron paquetes oficiales verificables.</string>
+    <string name="engine_official_staged">Verificado y preparado · %1$d KB · no activo</string>
+    <string name="engine_official_available">Servidor Android oficial · %1$d KB · se verificará SHA-256</string>
+    <string name="engine_official_download">Descargar y verificar</string>
+    <string name="engine_official_verified">Servidor oficial descargado y SHA-256 verificado.</string>
 </resources>

@@ -17,6 +17,8 @@ public final class EngineManager {
     private static final String PREFS = "kiwamirror_engine";
     private static final String SELECTED = "selected_tag";
     private static final String API = "https://api.github.com/repos/leaenojqdo/KiwaMirror/releases?per_page=20";
+    private static final String OFFICIAL_API = "https://api.github.com/repos/Genymobile/scrcpy/releases?per_page=12";
+    private static final long MAX_OFFICIAL_BYTES = 10L * 1024L * 1024L;
     private static final long MAX_BYTES = 32L * 1024L * 1024L;
 
     public static final class Release {
@@ -26,6 +28,14 @@ public final class EngineManager {
                 String checksumUrl, String metadataUrl, long size) {
             this.tag=tag; this.title=title; this.assetName=assetName; this.serverUrl=serverUrl;
             this.checksumUrl=checksumUrl; this.metadataUrl=metadataUrl; this.size=size;
+        }
+    }
+
+    public static final class OfficialRelease {
+        public final String tag, url, sha256;
+        public final long size;
+        OfficialRelease(String tag, String url, String sha256, long size) {
+            this.tag=tag; this.url=url; this.sha256=sha256; this.size=size;
         }
     }
 
@@ -75,6 +85,128 @@ public final class EngineManager {
         } finally {
             c.disconnect();
         }
+    }
+
+
+    /** Public Genymobile catalog; no GitHub login is required for public releases. */
+    public static List<OfficialRelease> fetchOfficialReleases() throws Exception {
+        HttpURLConnection c = open(OFFICIAL_API);
+        try {
+            JSONArray releases = new JSONArray(readText(c.getInputStream()));
+            List<OfficialRelease> result = new ArrayList<>();
+            for (int i = 0; i < releases.length(); i++) {
+                JSONObject release = releases.optJSONObject(i);
+                if (release == null || release.optBoolean("draft", true)
+                        || release.optBoolean("prerelease", false)) continue;
+                String tag = release.optString("tag_name", "");
+                JSONArray assets = release.optJSONArray("assets");
+                if (TextUtils.isEmpty(tag) || assets == null) continue;
+                String expectedName = "scrcpy-server-" + tag;
+                for (int j = 0; j < assets.length(); j++) {
+                    JSONObject asset = assets.optJSONObject(j);
+                    if (asset == null || !expectedName.equals(asset.optString("name"))) continue;
+                    String url = asset.optString("browser_download_url", "");
+                    String digest = asset.optString("digest", "");
+                    if (digest.startsWith("sha256:")) digest = digest.substring(7);
+                    long size = asset.optLong("size", 0);
+                    if (url.startsWith("https://github.com/Genymobile/scrcpy/releases/download/")
+                            && digest.matches("(?i)[0-9a-f]{64}")
+                            && size > 0 && size <= MAX_OFFICIAL_BYTES) {
+                        result.add(new OfficialRelease(tag, url, digest.toLowerCase(Locale.US), size));
+                    }
+                    break;
+                }
+            }
+            return result;
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    public static boolean isOfficialInstalled(Context context, String tag) {
+        return getOfficialServerJar(context, tag) != null;
+    }
+
+    public static File getOfficialServerJar(Context context, String tag) {
+        File dir = new File(new File(new File(context.getFilesDir(), "engines"), "genymobile"), safe(tag));
+        File jar = new File(dir, "scrcpy-server.jar");
+        File metadata = new File(dir, "official-engine.json");
+        if (!jar.isFile() || !metadata.isFile()) return null;
+        try {
+            JSONObject m = new JSONObject(readText(new FileInputStream(metadata)));
+            if (!tag.equals(m.optString("tag")) || jar.length() != m.optLong("size", -1)) return null;
+            String expected = m.optString("sha256", "");
+            return expected.matches("[0-9a-f]{64}") && expected.equals(sha256(jar)) ? jar : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static File downloadOfficialServer(Context context, OfficialRelease release) throws Exception {
+        if (release == null || !release.url.startsWith("https://github.com/Genymobile/scrcpy/releases/download/")
+                || !release.sha256.matches("[0-9a-f]{64}")
+                || release.size <= 0 || release.size > MAX_OFFICIAL_BYTES) {
+            throw new SecurityException("Untrusted Genymobile release asset.");
+        }
+        File dir = new File(new File(new File(context.getFilesDir(), "engines"), "genymobile"), safe(release.tag));
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("Cannot create Genymobile engine directory.");
+        File jar = new File(dir, "scrcpy-server.jar");
+        File metadata = new File(dir, "official-engine.json");
+        File existing = getOfficialServerJar(context, release.tag);
+        if (existing != null) return existing;
+
+        File temp = new File(dir, "server.download");
+        HttpURLConnection c = open(release.url);
+        try (InputStream in = new BufferedInputStream(c.getInputStream());
+             OutputStream out = new BufferedOutputStream(new FileOutputStream(temp))) {
+            byte[] buffer = new byte[32768];
+            int n;
+            long total = 0;
+            while ((n = in.read(buffer)) != -1) {
+                total += n;
+                if (total > MAX_OFFICIAL_BYTES || total > release.size) {
+                    throw new IOException("Genymobile server exceeded its declared size.");
+                }
+                out.write(buffer, 0, n);
+            }
+            out.flush();
+            if (total != release.size) throw new IOException("Genymobile server size mismatch.");
+        } catch (Exception e) {
+            temp.delete();
+            throw e;
+        } finally {
+            c.disconnect();
+        }
+
+        String actual = sha256(temp);
+        if (!release.sha256.equals(actual)) {
+            temp.delete();
+            throw new SecurityException("Genymobile SHA-256 verification failed.");
+        }
+        try (InputStream in = new FileInputStream(temp)) {
+            if (in.read() != 0x50 || in.read() != 0x4b) {
+                temp.delete();
+                throw new IOException("Invalid Genymobile server archive.");
+            }
+        }
+        JSONObject meta = new JSONObject();
+        meta.put("tag", release.tag);
+        meta.put("size", temp.length());
+        meta.put("sha256", actual);
+        meta.put("source", "https://github.com/Genymobile/scrcpy");
+        File metaTemp = new File(dir, "official-engine.tmp");
+        try (OutputStream out = new FileOutputStream(metaTemp)) {
+            out.write(meta.toString().getBytes("UTF-8"));
+            out.flush();
+        }
+        if (jar.exists() && !jar.delete()) throw new IOException("Cannot replace previous Genymobile server.");
+        if (!temp.renameTo(jar)) throw new IOException("Cannot finalize Genymobile server file.");
+        if (metadata.exists()) metadata.delete();
+        if (!metaTemp.renameTo(metadata)) {
+            jar.delete();
+            throw new IOException("Cannot save Genymobile engine metadata.");
+        }
+        return jar;
     }
 
     public static List<Release> fetchReleases() throws Exception {

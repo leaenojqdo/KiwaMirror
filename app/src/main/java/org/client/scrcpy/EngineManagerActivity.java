@@ -54,21 +54,52 @@ public class EngineManagerActivity extends Activity {
             catch(Exception e){runOnUiThread(()->{if(loading!=null)loading.setText(getString(R.string.engine_load_failed,e.getMessage()));});}
         },"KiwaMirror-EngineCatalog").start();
         section(getString(R.string.engine_official_section));
-        TextView officialLatest = text(getString(R.string.engine_official_loading),12,Color.rgb(163,184,203));
-        officialLatest.setPadding(dp(4),0,dp(4),dp(8));
-        content.addView(officialLatest);
+        TextView officialNote = text(getString(R.string.engine_official_staging_note),12,Color.rgb(218,190,142));
+        officialNote.setPadding(dp(4),0,dp(4),dp(8));
+        content.addView(officialNote);
+        TextView officialLoading = text(getString(R.string.engine_official_loading),13,Color.rgb(163,184,203));
+        content.addView(officialLoading);
         new Thread(()->{
             try {
-                String tag = EngineManager.fetchOfficialLatest();
-                runOnUiThread(()->officialLatest.setText(getString(R.string.engine_official_latest,tag)));
+                List<EngineManager.OfficialRelease> releases = EngineManager.fetchOfficialReleases();
+                runOnUiThread(()->showOfficialReleases(officialLoading,releases));
             } catch(Exception e) {
-                runOnUiThread(()->officialLatest.setText(getString(R.string.engine_official_unavailable)));
+                runOnUiThread(()->officialLoading.setText(getString(R.string.engine_official_unavailable)));
             }
-        },"KiwaMirror-OfficialReleaseInfo").start();
+        },"KiwaMirror-OfficialReleaseCatalog").start();
         card(getString(R.string.engine_official_title),getString(R.string.engine_official_desc),
                 v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Genymobile/scrcpy/releases")));}catch(Exception ignored){}},
                 getString(R.string.engine_view_official));
     }
+    private void showOfficialReleases(TextView loadingView, List<EngineManager.OfficialRelease> releases) {
+        if (loadingView == null) return;
+        loadingView.setVisibility(View.GONE);
+        if (releases.isEmpty()) {
+            card(getString(R.string.engine_official_empty),getString(R.string.engine_official_unavailable),null,null);
+            return;
+        }
+        for (EngineManager.OfficialRelease release : releases) {
+            boolean installed = EngineManager.isOfficialInstalled(this, release.tag);
+            String detail = getString(installed ? R.string.engine_official_staged : R.string.engine_official_available,
+                    (int)(release.size / 1024));
+            card("scrcpy " + release.tag, detail, installed ? null : v -> {
+                if (downloadInProgress) return;
+                downloadInProgress = true;
+                Toast.makeText(this,R.string.engine_download_started,Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    try {
+                        EngineManager.downloadOfficialServer(this, release);
+                        runOnUiThread(() -> { Toast.makeText(this,R.string.engine_official_verified,Toast.LENGTH_LONG).show(); load(); });
+                    } catch (Exception e) {
+                        runOnUiThread(() -> Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show());
+                    } finally {
+                        downloadInProgress = false;
+                    }
+                },"Genymobile-ServerDownload").start();
+            }, installed ? null : getString(R.string.engine_official_download));
+        }
+    }
+
     private void showReleases(List<EngineManager.Release> releases){
         if(loading!=null)loading.setVisibility(View.GONE);
         if(releases.isEmpty()){card(getString(R.string.engine_no_releases_title),getString(R.string.engine_no_releases_desc),null,null);return;}
