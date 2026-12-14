@@ -70,6 +70,7 @@
     <string name="resolution_auto_remote">%1$dx%2$d — 受远程设备限制</string>
     <string name="resolution_auto_stream_local">正在传输 %1$dx%2$d（本地屏幕限制）</string>
     <string name="resolution_auto_stream_remote">正在传输 %1$dx%2$d（远程设备限制）</string>
+    <string name="devices_open">已保存的设备</string><string name="devices_title">KiwaMirror 设备</string><string name="devices_subtitle">以前连接过的设备。点击卡片连接，或使用 ⋮ 查看选项。</string><string name="devices_empty">暂无已保存设备。成功连接手机后，它会显示在这里。</string><string name="devices_unknown_model">未知型号</string><string name="devices_last_connected">上次连接：%1$s</string><string name="devices_connect">连接</string><string name="devices_settings">设备设置</string><string name="devices_rename">重命名设备</string><string name="devices_remove">移除设备</string><string name="devices_remove_confirm">确定从已保存设备列表中移除 %1$s 吗？</string><string name="save">保存</string>
 </resources>
 
 
