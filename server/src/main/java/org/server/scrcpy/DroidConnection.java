@@ -37,7 +37,10 @@ public final class DroidConnection implements Closeable {
         serverSocket.setReuseAddress(true);
         serverSocket.bind(new java.net.InetSocketAddress(7007));
         try {
-            return serverSocket.accept();
+            Socket accepted = serverSocket.accept();
+            accepted.setTcpNoDelay(true);
+            accepted.setKeepAlive(true);
+            return accepted;
         } finally {
             serverSocket.close();
         }
