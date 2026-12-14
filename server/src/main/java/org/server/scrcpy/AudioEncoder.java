@@ -74,12 +74,11 @@ public class AudioEncoder {
             capture.start();
             do {
                 MediaCodec codec = createCodec();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    codec.setCallback(new EncoderCallback(codec, outputStream), new Handler(mediaCodecThread.getLooper()));
-                }
-                configure(codec, format);
-
                 try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        codec.setCallback(new EncoderCallback(codec, outputStream), new Handler(mediaCodecThread.getLooper()));
+                    }
+                    configure(codec, format);
                     runStatus = 1;
                     codec.start();
                     alive = waitEnd();

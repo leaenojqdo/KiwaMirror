@@ -34,9 +34,20 @@ public class ScreenCapture {
             virtualDisplay = null;
         }
 
-        // Come scrcpy ufficiale: su Android 14+ createDisplay non esiste più.
-        // Prima l'API nascosta DisplayManager.createVirtualDisplay(displayId),
-        // poi SurfaceControl, infine AUTO_MIRROR.
+        // Android 11 and earlier expose the legacy SurfaceControl display API,
+        // while the hidden DisplayManager mirror overload is absent there.
+        // Prefer the known-compatible path instead of throwing a predictable reflection error.
+        if (Build.VERSION.SDK_INT < 34) {
+            try {
+                display = createDisplay();
+                setDisplaySurface(display, surface, deviceRect, videoRect, layerStack);
+                Ln.i("Display: using legacy SurfaceControl API (layerStack=" + layerStack + ")");
+                return;
+            } catch (Exception legacyException) {
+                Ln.e("Legacy SurfaceControl capture unavailable; trying DisplayManager", legacyException);
+            }
+        }
+
         try {
             virtualDisplay = ServiceManager.getDisplayManager()
                     .createVirtualDisplay("scrcpy", videoRect.width(), videoRect.height(),
@@ -45,7 +56,10 @@ public class ScreenCapture {
                     + " " + videoRect.width() + "x" + videoRect.height() + ")");
             return;
         } catch (Exception displayManagerException) {
-            Ln.e("DisplayManager capture failed, trying SurfaceControl", displayManagerException);
+            Ln.e("DisplayManager capture unavailable", displayManagerException);
+        }
+
+        if (display == null) {
             try {
                 display = createDisplay();
                 setDisplaySurface(display, surface, deviceRect, videoRect, layerStack);
@@ -53,16 +67,17 @@ public class ScreenCapture {
                 return;
             } catch (Exception surfaceControlException) {
                 Ln.e("SurfaceControl capture failed, trying AUTO_MIRROR VirtualDisplay", surfaceControlException);
-                try {
-                    virtualDisplay = ServiceManager.getDisplayManager()
-                            .createMirrorVirtualDisplay("scrcpy", videoRect.width(), videoRect.height(),
-                                    device.getDensityDpi(), surface);
-                    Ln.i("Display: using AUTO_MIRROR VirtualDisplay dpi=" + device.getDensityDpi());
-                } catch (Exception mirrorException) {
-                    Ln.e("AUTO_MIRROR failed", mirrorException);
-                    throw new AssertionError("Could not create display");
-                }
             }
+        }
+
+        try {
+            virtualDisplay = ServiceManager.getDisplayManager()
+                    .createMirrorVirtualDisplay("scrcpy", videoRect.width(), videoRect.height(),
+                            device.getDensityDpi(), surface);
+            Ln.i("Display: using AUTO_MIRROR VirtualDisplay dpi=" + device.getDensityDpi());
+        } catch (Exception mirrorException) {
+            Ln.e("AUTO_MIRROR failed", mirrorException);
+            throw new AssertionError("Could not create display");
         }
     }
 

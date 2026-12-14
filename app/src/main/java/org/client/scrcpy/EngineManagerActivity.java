@@ -28,42 +28,55 @@ public class EngineManagerActivity extends Activity {
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(18),dp(14),dp(18),dp(10));
         TextView back=text("‹",32,Color.WHITE);back.setGravity(Gravity.CENTER);header.addView(back,new LinearLayout.LayoutParams(dp(42),dp(48)));back.setOnClickListener(v->finish());
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);titles.setPadding(dp(10),0,0,0);
-        TextView title=text("Engine manager",22,Color.WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);
-        titles.addView(text("Versioned KiwaMirror server packages",12,Color.rgb(163,184,203)));header.addView(titles);root.addView(header);
+        TextView title=text(getString(R.string.engine_title),22,Color.WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);
+        titles.addView(text(getString(R.string.engine_subtitle),12,Color.rgb(163,184,203)));header.addView(titles);root.addView(header);
         ScrollView scroll=new ScrollView(this);content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(4),dp(16),dp(18));scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));NavigationDock.attach(this,root,"settings");setContentView(root);load();
     }
     private void load(){
-        content.removeAllViews();section("ACTIVE ENGINE");
+        content.removeAllViews();section(getString(R.string.engine_active_section));
         String selected=EngineManager.selectedTag(this);
-        card(selected.isEmpty()?"Built-in KiwaMirror engine":"KiwaMirror · "+selected,
-                selected.isEmpty()?"Bundled with this app. Kept as a safe recovery option.":"Downloaded privately and verified against its SHA-256 checksum.",
-                selected.isEmpty()?null:v->{EngineManager.selectBundled(this);Toast.makeText(this,"Built-in engine selected",Toast.LENGTH_SHORT).show();load();},
-                selected.isEmpty()?null:"Use built-in");
-        section("COMPATIBLE RELEASES");
-        loading=text("Loading public GitHub releases…",13,Color.rgb(163,184,203));content.addView(loading);
+        boolean valid=!selected.isEmpty() && EngineManager.isInstalled(this,selected);
+        if(selected.isEmpty()){
+            card(getString(R.string.engine_builtin_title),getString(R.string.engine_builtin_desc),null,null);
+        }else if(valid){
+            card("KiwaMirror · "+selected,getString(R.string.engine_selected_desc),
+                    v->{EngineManager.selectBundled(this);Toast.makeText(this,R.string.engine_selected_toast,Toast.LENGTH_SHORT).show();load();},
+                    getString(R.string.engine_use_builtin));
+        }else{
+            card(getString(R.string.engine_invalid_title),getString(R.string.engine_invalid_desc),
+                    v->{EngineManager.selectBundled(this);load();},getString(R.string.engine_use_builtin));
+        }
+        section(getString(R.string.engine_compatible_section));
+        loading=text(getString(R.string.engine_loading),13,Color.rgb(163,184,203));content.addView(loading);
         new Thread(()->{try{List<EngineManager.Release> releases=EngineManager.fetchReleases();runOnUiThread(()->showReleases(releases));}
-            catch(Exception e){runOnUiThread(()->{if(loading!=null)loading.setText("Could not load releases: "+e.getMessage());});}
+            catch(Exception e){runOnUiThread(()->{if(loading!=null)loading.setText(getString(R.string.engine_load_failed,e.getMessage()));});}
         },"KiwaMirror-EngineCatalog").start();
-        section("OFFICIAL GENYMOBILE SCRCPY");
-        card("Official scrcpy releases",
-                "Genymobile server binaries speak a different client/server protocol. They are shown as a reference, not offered for activation until KiwaMirror has a compatible protocol adapter.",
+        section(getString(R.string.engine_official_section));
+        card(getString(R.string.engine_official_title),getString(R.string.engine_official_desc),
                 v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Genymobile/scrcpy/releases")));}catch(Exception ignored){}},
-                "View official releases");
+                getString(R.string.engine_view_official));
     }
     private void showReleases(List<EngineManager.Release> releases){
         if(loading!=null)loading.setVisibility(View.GONE);
-        if(releases.isEmpty()){card("No compatible packages published yet","A KiwaMirror release must include its server package, checksum and protocol metadata before it can be installed.",null,null);return;}
+        if(releases.isEmpty()){card(getString(R.string.engine_no_releases_title),getString(R.string.engine_no_releases_desc),null,null);return;}
         for(EngineManager.Release r:releases){
             boolean installed=EngineManager.isInstalled(this,r.tag),active=r.tag.equals(EngineManager.selectedTag(this));
-            String detail=(installed?"Installed":"Available")+(active?" · Active":"")+" · "+(r.size/1024)+" KB";
+            String detail=getString(installed?R.string.engine_installed:R.string.engine_available);
+            if(active)detail+=" · "+getString(R.string.engine_active);
+            detail+=" · "+getString(R.string.engine_size_kb,(int)(r.size/1024));
             card(r.title,detail,v->{
-                if(installed){getSharedPreferences("kiwamirror_engine",MODE_PRIVATE).edit().putString("selected_tag",r.tag).apply();Toast.makeText(this,"Engine selected",Toast.LENGTH_SHORT).show();load();}
-                else{Toast.makeText(this,"Downloading and verifying…",Toast.LENGTH_SHORT).show();new Thread(()->{
-                    try{EngineManager.downloadAndInstall(this,r);runOnUiThread(()->{Toast.makeText(this,"Verified engine installed and activated",Toast.LENGTH_LONG).show();load();});}
-                    catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Install failed: "+e.getMessage(),Toast.LENGTH_LONG).show());}
-                },"KiwaMirror-EngineDownload").start();}
-            },installed?(active?"Active":"Select"):"Download");
+                if(installed){
+                    getSharedPreferences("kiwamirror_engine",MODE_PRIVATE).edit().putString("selected_tag",r.tag).apply();
+                    Toast.makeText(this,R.string.engine_selected_toast,Toast.LENGTH_SHORT).show();load();
+                }else{
+                    Toast.makeText(this,R.string.engine_download_started,Toast.LENGTH_SHORT).show();
+                    new Thread(()->{try{EngineManager.downloadAndInstall(this,r);runOnUiThread(()->{
+                        Toast.makeText(this,R.string.engine_installed_toast,Toast.LENGTH_LONG).show();load();});}
+                        catch(Exception e){runOnUiThread(()->Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show());}
+                    },"KiwaMirror-EngineDownload").start();
+                }
+            },installed?(active?getString(R.string.engine_active):getString(R.string.engine_select)):getString(R.string.engine_download));
         }
     }
     private void section(String label){TextView t=text(label,12,Color.rgb(73,185,245));t.setTypeface(null,Typeface.BOLD);t.setPadding(dp(4),dp(18),dp(4),dp(8));content.addView(t);}

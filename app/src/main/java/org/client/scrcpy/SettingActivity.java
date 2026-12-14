@@ -29,27 +29,27 @@ public class SettingActivity extends Activity {
         header.addView(back,new LinearLayout.LayoutParams(dp(42),dp(48)));back.setOnClickListener(v->finish());
         LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);titles.setPadding(dp(10),0,0,0);
         TextView title=text(getString(R.string.settings_title),22,Color.WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);
-        titles.addView(text("Connection, playback and application behavior",12,Color.rgb(163,184,203)));header.addView(titles);root.addView(header);
+        titles.addView(text(getString(R.string.settings_subtitle),12,Color.rgb(163,184,203)));header.addView(titles);root.addView(header);
         ScrollView scroll=new ScrollView(this);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(4),dp(16),dp(20));
-        section(content,"CONNECTION");
+        section(content,getString(R.string.settings_section_connection));
         addSwitch(content,getString(R.string.settings_default_audio),getString(R.string.settings_default_audio_desc),Constant.AUDIO_FORWARD,true,
                 (button,checked)->PreUtils.put(this,Constant.AUDIO_FORWARD,checked));
-        addSwitch(content,"Keep screen on","Prevent the display from sleeping while KiwaMirror is in the foreground.",
+        addSwitch(content,getString(R.string.settings_keep_screen_on),getString(R.string.settings_keep_screen_on_desc),
                 "keep_screen_on",false,(button,checked)->{
                     PreUtils.put(this,"keep_screen_on",checked);
                     if(checked)getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 });
-        section(content,"DEVICES");
-        addAction(content,getString(R.string.settings_devices),"Manage saved phones, connection shortcuts and individual streaming profiles.",
+        section(content,getString(R.string.settings_section_devices));
+        addAction(content,getString(R.string.settings_devices),getString(R.string.settings_devices_desc),
                 v->startActivity(new Intent(this,DeviceManagerActivity.class)));
-        section(content,"ENGINE");
-        addAction(content,"Engine manager","Browse compatible KiwaMirror server packages, verify SHA-256, switch versions or roll back to the built-in engine.",
+        section(content,getString(R.string.settings_section_engine));
+        addAction(content,getString(R.string.settings_engine_manager),getString(R.string.settings_engine_manager_desc),
                 v->startActivity(new Intent(this,EngineManagerActivity.class)));
-        section(content,"DIAGNOSTICS");
-        addAction(content,"Connection diagnostics","The home screen contains session log export and ADB tools for troubleshooting.",
+        section(content,getString(R.string.settings_section_diagnostics));
+        addAction(content,getString(R.string.settings_diagnostics_title),getString(R.string.settings_diagnostics_desc),
                 v->{Intent i=new Intent(this,MainActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);startActivity(i);finish();});
-        section(content,"ABOUT");
+        section(content,getString(R.string.settings_section_about));
         TextView version=text("KiwaMirror "+BuildConfig.VERSION_NAME+" · build "+BuildConfig.VERSION_CODE+" · Android 7.0+",12,Color.rgb(163,184,203));
         version.setPadding(dp(4),dp(6),dp(4),dp(14));content.addView(version);
         scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
