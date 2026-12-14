@@ -188,7 +188,7 @@ public class AudioDecoder {
                 audioTrack = track;
                 Log.i(TAG, "Audio decoder ready name=" + created.getName()
                         + " sampleRate=" + SAMPLE_RATE + " channels=" + CHANNEL_COUNT);
-            } catch (IOException | RuntimeException e) {
+            } catch (RuntimeException e) {
                 try { created.stop(); } catch (Exception ignored) { }
                 try { created.release(); } catch (Exception ignored) { }
                 throw e;
