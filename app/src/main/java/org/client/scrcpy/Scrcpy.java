@@ -17,6 +17,7 @@ import org.client.scrcpy.model.CommandPacket;
 import org.client.scrcpy.model.ControlPacket;
 import org.client.scrcpy.model.MediaPacket;
 import org.client.scrcpy.model.VideoPacket;
+import org.client.scrcpy.utils.MediaPacketReader;
 import org.client.scrcpy.utils.Util;
 
 import java.io.DataInputStream;
@@ -391,11 +392,6 @@ public class Scrcpy extends Service {
                             (((int) (buf[i * 4 + 2]) << 8) & 0xFF00) |
                             ((int) (buf[i * 4 + 3]) & 0xFF);
                 }
-                // The embedded server accepts one client socket per process. Once the
-                // handshake succeeds, reconnecting this client socket cannot work:
-                // the server is no longer listening. Fail once and let the activity
-                // perform a complete ADB/server restart if the user retries.
-                attempts = 1;
                 remote_dev_resolution[0] = handshake[0];
                 remote_dev_resolution[1] = handshake[1];
                 remote_video_resolution[0] = handshake[2];
@@ -480,7 +476,8 @@ public class Scrcpy extends Service {
 
     private void loop(DataInputStream dataInputStream, DataOutputStream dataOutputStream, int delay) throws IOException, InterruptedException {
         VideoPacket.StreamSettings streamSettings = null;
-        byte[] packetSize = new byte[4];
+        MediaPacketReader packetReader = new MediaPacketReader(dataInputStream);
+        packetReader.start();
 
         // 由于网络传输存在延迟，丢弃数据包计数
         long lastVideoOffset = 0;
@@ -491,6 +488,7 @@ public class Scrcpy extends Service {
         long lastKeyframeRequest = 0;
 
 
+        try {
         while (LetServceRunning.get()) {
             boolean waitEvent = true;
             try {
@@ -519,15 +517,14 @@ public class Scrcpy extends Service {
                     dataOutputStream.flush();
                 }
 
-                if (dataInputStream.available() > 0) {
-                    waitEvent = false;
-                    dataInputStream.readFully(packetSize, 0, 4);
-                    int size = ByteUtils.bytesToInt(packetSize);
-                    if (size < 10 || size > 4 * 1024 * 1024) {
-                        throw new IOException("Invalid media packet length: " + size);
+                byte[] packet = packetReader.poll();
+                if (packet == null) {
+                    IOException readerFailure = packetReader.getFailure();
+                    if (readerFailure != null) {
+                        throw readerFailure;
                     }
-                    byte[] packet = new byte[size];
-                    dataInputStream.readFully(packet, 0, size);
+                } else {
+                    waitEvent = false;
                     if (MediaPacket.Type.getType(packet[0]) == MediaPacket.Type.VIDEO) {
                         VideoPacket videoPacket = VideoPacket.readHead(packet);
                         if (videoPacket.flag == VideoPacket.Flag.CONFIG) {
@@ -626,6 +623,9 @@ public class Scrcpy extends Service {
                     Thread.sleep(5);
                 }
             }
+        }
+        } finally {
+            packetReader.stop();
         }
     }
 
