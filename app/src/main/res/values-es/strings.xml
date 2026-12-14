@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app_name">ScrcpyForAndroid</string>
-  <string name="app_title">Scrcpy para Android</string>
+  <string name="app_name">KiwaMirror</string>
+  <string name="app_title">KiwaMirror</string>
   <string name="label_server_ip">Dirección IP del dispositivo remoto, ej.: 192.168.0.73</string>
   <string name="status_online">En línea</string>
   <string name="status_offline">Desconectado</string>
@@ -131,4 +131,5 @@
     <item>30</item>
     <item>15</item>
   </integer-array>
+    <string name="devices_open">Dispositivos guardados</string><string name="devices_title">Dispositivos de KiwaMirror</string><string name="devices_subtitle">Teléfonos conectados anteriormente. Toca una tarjeta para conectar o usa ⋮ para ver las opciones.</string><string name="devices_empty">Todavía no hay dispositivos guardados. Aparecerán aquí tras conectarlos correctamente.</string><string name="devices_unknown_model">Modelo no detectado</string><string name="devices_last_connected">Última conexión: %1$s</string><string name="devices_connect">Conectar</string><string name="devices_settings">Configuración del dispositivo</string><string name="devices_rename">Cambiar nombre</string><string name="devices_remove">Eliminar dispositivo</string><string name="devices_remove_confirm">¿Eliminar %1$s de los dispositivos guardados?</string><string name="save">Guardar</string>
 </resources>
