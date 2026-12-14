@@ -167,6 +167,18 @@ public class Scrcpy extends Service {
     }
 
     public void StopService() {
+        DataOutputStream activeOutput = socketOutputStream;
+        if (activeOutput != null) {
+            try {
+                synchronized (activeOutput) {
+                    activeOutput.write(CommandPacket.toArray(MediaPacket.Type.COMMAND,
+                            CommandPacket.CmdType.SERVER_SHUTDOWN, new byte[0]));
+                    activeOutput.flush();
+                }
+            } catch (IOException e) {
+                Log.w("Scrcpy", "Could not send server shutdown command", e);
+            }
+        }
         LetServceRunning.set(false);
         if (videoDecoder != null) {
             videoDecoder.stop();
@@ -451,7 +463,10 @@ public class Scrcpy extends Service {
      */
     public boolean requestNewKeyFrame() throws IOException {
         if (LetServceRunning.get() && socketOutputStream != null) {
-            socketOutputStream.write(CommandPacket.toArray(MediaPacket.Type.COMMAND, CommandPacket.CmdType.VIDEO_NEW_KEY_FRAME, new byte[0]));
+            synchronized (socketOutputStream) {
+                socketOutputStream.write(CommandPacket.toArray(MediaPacket.Type.COMMAND, CommandPacket.CmdType.VIDEO_NEW_KEY_FRAME, new byte[0]));
+                socketOutputStream.flush();
+            }
             return true;
         }
         return false;
@@ -483,7 +498,9 @@ public class Scrcpy extends Service {
                     waitEvent = false;
                     try {
                         byte[] data = ControlPacket.toArray(MediaPacket.Type.CONTROL, sendevent);
-                        dataOutputStream.write(data);
+                        synchronized (dataOutputStream) {
+                            dataOutputStream.write(data);
+                        }
                     } catch (IOException e) {
                         throw e;
                     }
