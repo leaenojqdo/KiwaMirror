@@ -96,8 +96,8 @@ public final class DroidConnection implements Closeable {
 
         int size = ByteUtils.bytesToInt(packetSize);
 
-        if (size > 4 * 1024 * 1024) {  // 如果单个数据包大于 4m ，直接断开连接
-            throw new EOFException("Event controller socket closed");
+        if (size < 2 || size > 4 * 1024 * 1024) {
+            throw new EOFException("Invalid event packet length: " + size);
         }
         byte[] packet = new byte[size];
         inputStream.readFully(packet, 0, size);
