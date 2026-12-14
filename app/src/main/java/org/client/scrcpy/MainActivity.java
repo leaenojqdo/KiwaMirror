@@ -353,6 +353,17 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
 
         Button devicesButton = findViewById(R.id.button_devices);
         if (devicesButton != null) devicesButton.setOnClickListener(v -> startActivity(new Intent(this, DeviceManagerActivity.class)));
+        View navHome = findViewById(R.id.nav_home);
+        View navDevices = findViewById(R.id.nav_devices);
+        View navSettings = findViewById(R.id.nav_settings);
+        if (navHome != null) navHome.setOnClickListener(v -> {
+            ScrollView home = findViewById(R.id.main_scroll_view);
+            if (home != null) home.smoothScrollTo(0, 0);
+        });
+        if (navDevices != null) navDevices.setOnClickListener(v ->
+                startActivity(new Intent(this, DeviceManagerActivity.class)));
+        if (navSettings != null) navSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, SettingActivity.class)));
 
         startButton.setOnClickListener(v -> {
             stopStatusMonitor();
@@ -1207,6 +1218,11 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     @Override
     protected void onResume() {
         super.onResume();
+        if (PreUtils.get(this, "keep_screen_on", false)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(usbPermissionReceiver, new IntentFilter(ACTION_USB_PERMISSION),

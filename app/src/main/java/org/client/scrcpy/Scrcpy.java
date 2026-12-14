@@ -350,7 +350,7 @@ public class Scrcpy extends Service {
                 socket.connect(new InetSocketAddress(ip, port), 5000); //设置超时5000毫秒
                 socket.setTcpNoDelay(true);
                 socket.setKeepAlive(true);
-                socket.setSoTimeout(5000); // Detect stalled partial packets and retry the session.
+                socket.setSoTimeout(10000); // Allow slower Wi-Fi frame delivery without hiding a stalled partial packet.
                 if (!LetServceRunning.get()) {
                     return;
                 }
@@ -391,6 +391,11 @@ public class Scrcpy extends Service {
                             (((int) (buf[i * 4 + 2]) << 8) & 0xFF00) |
                             ((int) (buf[i * 4 + 3]) & 0xFF);
                 }
+                // The embedded server accepts one client socket per process. Once the
+                // handshake succeeds, reconnecting this client socket cannot work:
+                // the server is no longer listening. Fail once and let the activity
+                // perform a complete ADB/server restart if the user retries.
+                attempts = 1;
                 remote_dev_resolution[0] = handshake[0];
                 remote_dev_resolution[1] = handshake[1];
                 remote_video_resolution[0] = handshake[2];
