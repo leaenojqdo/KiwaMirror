@@ -12,6 +12,7 @@ import org.client.scrcpy.decoder.VideoDecoder;
 import org.client.scrcpy.model.VideoPacket;
 import org.client.scrcpy.utils.AdbHelper;
 import org.client.scrcpy.utils.SessionLog;
+import org.client.scrcpy.utils.ExecUtil;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -239,10 +240,26 @@ public final class GenymobileSession {
         String[] command = args.toArray(new String[0]);
         serverThread = new Thread(() -> {
             try {
-                String output = AdbHelper.adbCmd(context, command);
-                if (running.get()) {
-                    Log.e(TAG, "Genymobile server process exited unexpectedly: " + output);
-                }
+                int exitCode = AdbHelper.adbCmdWithListener(context, new ExecUtil.AdbOutputListener() {
+                    @Override public void onLine(String line, boolean isError) {
+                        String message = "[scrcpy-server] " + line;
+                        if (isError) {
+                            Log.e(TAG, message);
+                            SessionLog.e(message);
+                        } else {
+                            Log.i(TAG, message);
+                            SessionLog.i(message);
+                        }
+                    }
+                    @Override public void onComplete(int exitCode) {
+                        if (running.get()) {
+                            String message = "Genymobile server process exited unexpectedly (code "
+                                    + exitCode + ")";
+                            Log.e(TAG, message);
+                            SessionLog.e(message);
+                        }
+                    }
+                }, command);
             } catch (Throwable error) {
                 if (running.get()) {
                     Log.e(TAG, "Genymobile ADB server command failed", error);
