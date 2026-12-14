@@ -57,7 +57,37 @@ public class DeviceManagerActivity extends Activity {
         List<JSONObject> devices=SavedDeviceStore.all(this);
         if(devices.isEmpty()){TextView empty=text(getString(R.string.devices_empty),15,Color.LTGRAY);empty.setGravity(Gravity.CENTER);empty.setPadding(dp(20),dp(36),dp(20),dp(36));empty.setBackground(panel());list.addView(empty);}
         for(JSONObject d:devices)list.addView(card(d));
-        scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));root.addView(createBottomDock());setContentView(root);
+    }
+    private View createBottomDock() {
+        LinearLayout dock = new LinearLayout(this);
+        dock.setGravity(Gravity.CENTER);
+        dock.setBackgroundColor(Color.rgb(17, 28, 39));
+        dock.setPadding(dp(8), dp(5), dp(8), dp(5));
+        addDockItem(dock, "⌂", getString(R.string.nav_home), false, MainActivity.class);
+        addDockItem(dock, "▣", getString(R.string.nav_devices), true, DeviceManagerActivity.class);
+        addDockItem(dock, "⚙", getString(R.string.nav_settings), false, SettingActivity.class);
+        return dock;
+    }
+    private void addDockItem(LinearLayout dock, String icon, String label,
+                             boolean selected, Class<?> target) {
+        LinearLayout item = new LinearLayout(this);
+        item.setGravity(Gravity.CENTER);
+        item.setOrientation(LinearLayout.VERTICAL);
+        int color = selected ? Color.rgb(73, 185, 245) : Color.rgb(163, 184, 203);
+        TextView glyph = text(icon, 22, color);
+        TextView caption = text(label, 11, color);
+        item.addView(glyph);
+        item.addView(caption);
+        item.setClickable(true);
+        item.setFocusable(true);
+        item.setOnClickListener(v -> {
+            if (selected) return;
+            Intent intent = new Intent(this, target);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+        });
+        dock.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1));
     }
     private View card(JSONObject d) {
         String id=d.optString("id"),name=d.optString("name",id),model=d.optString("model",getString(R.string.devices_unknown_model));

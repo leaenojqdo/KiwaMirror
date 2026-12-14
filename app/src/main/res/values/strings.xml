@@ -183,6 +183,9 @@
     <string name="settings_default_audio_desc">Use audio forwarding for new connections unless a device profile overrides it.</string>
     <string name="settings_keep_screen_on">Keep screen on</string>
     <string name="settings_keep_screen_on_desc">Prevent the phone screen from turning off while KiwaMirror is open.</string>
+    <string name="settings_section_engine">ENGINE</string>
+    <string name="settings_engine_manager">Engines and versions</string>
+    <string name="settings_engine_manager_desc">Browse official Genymobile releases, download server components and verify their checksums.</string>
     <string name="settings_section_devices">DEVICES</string>
     <string name="settings_devices">Saved devices</string>
     <string name="settings_devices_desc">Manage saved phones, profiles and connection shortcuts.</string>
