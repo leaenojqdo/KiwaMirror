@@ -1,10 +1,10 @@
 # KiwaMirror
 
-- This application is android port to desktop applicaton [**Scrcpy**](https://github.com/Genymobile/scrcpy).
+- KiwaMirror is an Android-to-Android remote screen mirroring app based on [**scrcpy**](https://github.com/Genymobile/scrcpy).
 
-- This application mirrors display and touch controls from a remote android device to android device.
+- KiwaMirror mirrors the display and forwards touch controls from a remote Android device to another Android device.
 
-- Scrcpy for Android uses the ADB interface to connect to the android device to be mirrored, either over the network (WiFi) or over a USB cable.
+- KiwaMirror uses the ADB interface to connect to the android device to be mirrored, either over the network (WiFi) or over a USB cable.
 
 ## Download
 
