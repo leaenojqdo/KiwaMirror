@@ -13,6 +13,7 @@ import android.content.ServiceConnection;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
@@ -25,6 +26,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -39,6 +42,7 @@ import android.view.Display;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Surface;
+import android.view.PixelCopy;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -71,6 +75,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -345,6 +350,9 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
 
         sendCommands = new SendCommands();
 
+        Button devicesButton = findViewById(R.id.button_devices);
+        if (devicesButton != null) devicesButton.setOnClickListener(v -> startActivity(new Intent(this, DeviceManagerActivity.class)));
+
         startButton.setOnClickListener(v -> {
             stopStatusMonitor();
             // 启动连接前先释放上一次的 USB/scrcpy 会话（停止服务、关闭 usbAdb、
@@ -418,6 +426,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         });
 
         get_saved_preferences();
+        applySavedDeviceSettings();
 
         EditText editText = findViewById(R.id.editText_server_host);
 
@@ -450,6 +459,11 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         });
 
         startStatusMonitor();
+        if (getIntent() != null && getIntent().getBooleanExtra(DeviceManagerActivity.EXTRA_AUTO_CONNECT, false)) {
+            getIntent().removeExtra(DeviceManagerActivity.EXTRA_AUTO_CONNECT);
+            Button autoStart = findViewById(R.id.button_start);
+            if (autoStart != null) autoStart.post(autoStart::performClick);
+        }
 
         // 无头模式，实际上要隐藏掉所有控件，否则会被显示出 ip 地址
         if (headlessMode) {
@@ -870,6 +884,9 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         delayControl = getResources().getIntArray(R.array.options_delay_values)[delayControlSpinner.getSelectedItemPosition()];
         videoEncoder = encoderEdit.getText() == null ? "" : encoderEdit.getText().toString().trim();
         PreUtils.put(context, Constant.PREFERENCE_VIDEO_ENCODER, videoEncoder);
+
+        String selectedId = getIntent() == null ? "" : getIntent().getStringExtra(DeviceManagerActivity.EXTRA_DEVICE_ID);
+        if (!TextUtils.isEmpty(selectedId)) SavedDeviceStore.updateSettings(context, selectedId, buildDeviceSettings());
 
         // Record both the selected UI values and the final values passed to the server.
         SessionLog.i("Applied config resolution=" + resolutionValue
@@ -1639,11 +1656,91 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         });
     }
 
+
+    private org.json.JSONObject buildDeviceSettings() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("resolution", ((Spinner)findViewById(R.id.spinner_video_resolution)).getSelectedItemPosition());
+            o.put("bitrate", ((Spinner)findViewById(R.id.spinner_video_bitrate)).getSelectedItemPosition());
+            o.put("codec", ((Spinner)findViewById(R.id.spinner_video_codec)).getSelectedItemPosition());
+            o.put("fps", ((Spinner)findViewById(R.id.spinner_video_fps)).getSelectedItemPosition());
+            o.put("delay", ((Spinner)findViewById(R.id.delay_control_spinner)).getSelectedItemPosition());
+            o.put("encoder", ((EditText)findViewById(R.id.editText_video_encoder)).getText().toString());
+            o.put("view_only", ((Switch)findViewById(R.id.switch0)).isChecked());
+            o.put("nav_button", ((Switch)findViewById(R.id.switch1)).isChecked());
+            o.put("audio", ((Switch)findViewById(R.id.switch_audio_enable)).isChecked());
+        } catch (Exception e) { Log.w("KiwaMirror", "Could not read device settings", e); }
+        return o;
+    }
+
+    private void applySavedDeviceSettings() {
+        Intent i=getIntent(); if(i==null)return;
+        String id=i.getStringExtra(DeviceManagerActivity.EXTRA_DEVICE_ID); if(TextUtils.isEmpty(id))return;
+        org.json.JSONObject d=SavedDeviceStore.find(this,id); if(d==null)return;
+        EditText host=findViewById(R.id.editText_server_host); if(host!=null)host.setText(id);
+        org.json.JSONObject s=d.optJSONObject("settings"); if(s==null)return;
+        selectSavedSpinner(R.id.spinner_video_resolution,s.optInt("resolution",0));
+        selectSavedSpinner(R.id.spinner_video_bitrate,s.optInt("bitrate",0));
+        selectSavedSpinner(R.id.spinner_video_codec,s.optInt("codec",0));
+        selectSavedSpinner(R.id.spinner_video_fps,s.optInt("fps",0));
+        selectSavedSpinner(R.id.delay_control_spinner,s.optInt("delay",0));
+        EditText encoder=findViewById(R.id.editText_video_encoder);if(encoder!=null)encoder.setText(s.optString("encoder",""));
+        Switch viewOnly=findViewById(R.id.switch0),nav=findViewById(R.id.switch1),audio=findViewById(R.id.switch_audio_enable);
+        if(viewOnly!=null)viewOnly.setChecked(s.optBoolean("view_only",false));
+        if(nav!=null)nav.setChecked(s.optBoolean("nav_button",false));
+        if(audio!=null)audio.setChecked(s.optBoolean("audio",true));
+        LinearLayout more=findViewById(R.id.layout_more_settings);TextView moreButton=findViewById(R.id.btn_more_settings);
+        if(more!=null&&moreButton!=null&&(!s.optString("encoder","").isEmpty()||s.optInt("codec",0)!=0||s.optInt("fps",0)!=0)){
+            more.setVisibility(View.VISIBLE);moreButton.setText(R.string.collapse_settings);
+        }
+    }
+
+    private void selectSavedSpinner(int id,int position) {
+        Spinner spinner=findViewById(id);
+        if(spinner!=null&&spinner.getAdapter()!=null&&spinner.getAdapter().getCount()>0)
+            spinner.setSelection(Math.max(0,Math.min(position,spinner.getAdapter().getCount()-1)));
+    }
+
+    private void saveConnectedDevice() {
+        if(headlessMode||TextUtils.isEmpty(serverAdr)||UsbShellCompat.isUsbSelection(serverAdr))return;
+        final String id=serverAdr.trim();
+        final org.json.JSONObject settings=buildDeviceSettings();
+        ThreadUtils.workPost(()->{
+            String model="",manufacturer="";
+            try {
+                model=AdbHelper.adbCmd(App.mContext,"-s",id,"shell","getprop","ro.product.model").trim();
+                manufacturer=AdbHelper.adbCmd(App.mContext,"-s",id,"shell","getprop","ro.product.manufacturer").trim();
+            } catch(Exception e){Log.w("KiwaMirror","Could not read connected device model",e);}
+            final String m=model, maker=manufacturer;
+            ThreadUtils.post(()->{
+                SavedDeviceStore.saveConnected(this,id,m,maker,settings);
+                captureDeviceThumbnail(id);
+            });
+        });
+    }
+
+    private void captureDeviceThumbnail(String id) {
+        if(Build.VERSION.SDK_INT<Build.VERSION_CODES.N||surfaceView==null||!surfaceView.getHolder().getSurface().isValid())return;
+        Bitmap bitmap=Bitmap.createBitmap(320,180,Bitmap.Config.ARGB_8888);
+        PixelCopy.request(surfaceView,bitmap,result->{
+            if(result!=PixelCopy.SUCCESS){bitmap.recycle();return;}
+            File dir=new File(getFilesDir(),"device_thumbnails");
+            if(!dir.exists()&&!dir.mkdirs()){bitmap.recycle();return;}
+            File target=new File(dir,Integer.toHexString(id.hashCode())+".png");
+            try(FileOutputStream out=new FileOutputStream(target)){
+                bitmap.compress(Bitmap.CompressFormat.PNG,90,out);
+                SavedDeviceStore.updateThumbnail(this,id,target.getAbsolutePath());
+            }catch(Exception e){Log.w("KiwaMirror","Could not save thumbnail",e);}
+            finally{bitmap.recycle();}
+        },new Handler(Looper.getMainLooper()));
+    }
+
     /**
      * 连接成功了，而且成功的显示了画面出来
      */
     protected void connectSuccessExt() {
         Dialog.closeDialogs();
+        saveConnectedDevice();
         if (autoResolutionEnabled && resolutionLimitSource != null) {
             Toast.makeText(context, formatActiveStreamResolutionMessage(), Toast.LENGTH_LONG).show();
         }
