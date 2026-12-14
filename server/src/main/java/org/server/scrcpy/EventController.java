@@ -147,6 +147,10 @@ public class EventController {
             case VIDEO_NEW_KEY_FRAME:
                 screenEncoder.asyncRequestKeyFrame();
                 break;
+            case SERVER_SHUTDOWN:
+                Server.requestShutdown();
+                connection.close();
+                break;
         }
     }
 
