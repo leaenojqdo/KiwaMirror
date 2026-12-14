@@ -113,13 +113,15 @@ jobs:
         SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY }}
         SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}
-        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEY_STORE_PASSWORD }}
       run: |
         set -euo pipefail
+        # The local keystore was created with the same store/key password.
+        # KEY_PASSWORD is optional; fall back to KEY_STORE_PASSWORD when omitted.
+        SIGNING_KEY_PASSWORD="${SIGNING_KEY_PASSWORD:-$SIGNING_STORE_PASSWORD}"
         : "${SIGNING_KEY_B64:?Missing GitHub Actions secret SIGNING_KEY (Base64 keystore)}"
         : "${SIGNING_STORE_PASSWORD:?Missing GitHub Actions secret KEY_STORE_PASSWORD}"
         : "${SIGNING_KEY_ALIAS:?Missing GitHub Actions secret ALIAS}"
-        : "${SIGNING_KEY_PASSWORD:?Missing GitHub Actions secret KEY_PASSWORD}"
         printf '%s' "$SIGNING_KEY_B64" | base64 --decode > app/scrcpy.jks
         test -s app/scrcpy.jks
         chmod 600 app/scrcpy.jks
