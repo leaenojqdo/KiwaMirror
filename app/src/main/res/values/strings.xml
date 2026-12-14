@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">ScrcpyForAndroid</string>
-    <string name="app_title">Scrcpy For Android</string>
+    <string name="app_name">KiwaMirror</string>
+    <string name="app_title">KiwaMirror</string>
 
     <string name="label_server_ip">Remote Device IP address, For example: 192.168.0.73</string>
     <string name="status_online">Online</string>
@@ -169,4 +169,5 @@
         <item>15</item>
     </integer-array>
 
+    <string name="devices_open">Saved devices</string><string name="devices_title">KiwaMirror devices</string><string name="devices_subtitle">Previously connected phones. Tap a card to connect, or use ⋮ for options.</string><string name="devices_empty">No saved devices yet. A phone appears here after a successful connection.</string><string name="devices_unknown_model">Model not detected</string><string name="devices_last_connected">Last connected: %1$s</string><string name="devices_connect">Connect</string><string name="devices_settings">Device settings</string><string name="devices_rename">Rename device</string><string name="devices_remove">Remove device</string><string name="devices_remove_confirm">Remove %1$s from saved devices?</string><string name="save">Save</string>
 </resources>
