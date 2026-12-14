@@ -394,7 +394,7 @@ public class Scrcpy extends Service {
                 e.printStackTrace();
                 if (LetServceRunning.get()) {
                     attempts--;
-                    if (attempts < 0) {
+                    if (attempts <= 0) {
                         socket_status = false;
 
                         if (serviceCallbacks != null) {
