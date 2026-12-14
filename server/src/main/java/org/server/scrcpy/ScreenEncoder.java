@@ -290,6 +290,24 @@ public class ScreenEncoder implements Device.RotationListener {
     }
 
     public void streamScreen(Options options, Device device, OutputStream outputStream) throws IOException {
+        // Audio and video callbacks share one TCP connection. Serialize each complete
+        // length-prefixed packet so concurrent MediaCodec callbacks cannot interleave.
+        final OutputStream packetOutputStream = new OutputStream() {
+            @Override
+            public synchronized void write(int value) throws IOException {
+                outputStream.write(value);
+            }
+
+            @Override
+            public synchronized void write(byte[] data, int offset, int length) throws IOException {
+                outputStream.write(data, offset, length);
+            }
+
+            @Override
+            public synchronized void flush() throws IOException {
+                outputStream.flush();
+            }
+        };
         // Log.d("ScreenCapture", buildDisplayListMessage());
         Size deviceSize = device.getScreenInfo().getDeviceSize();
         Size videoSize = device.getScreenInfo().getVideoSize();
@@ -305,14 +323,14 @@ public class ScreenEncoder implements Device.RotationListener {
             array[j * 4 + 2] = (byte) ((c & 0xFF00) >> 8);
             array[j * 4 + 3] = (byte) (c & 0xFF);
         }
-        outputStream.write(array, 0, array.length);
-        outputStream.flush();
+        packetOutputStream.write(array, 0, array.length);
+        packetOutputStream.flush();
         Ln.i("Sent device resolution " + buf[0] + "x" + buf[1]
                 + " video=" + buf[2] + "x" + buf[3]
                 + " mime=" + mimeType + " encoder=" + (encoderName.isEmpty() ? "default" : encoderName));
 
         if(options.isEnableAudioForward()){
-            startAudioCapture(outputStream);  // start audio capture
+            startAudioCapture(packetOutputStream);  // start audio capture
         }
 
         MediaFormat format = createFormat(bitRate, frameRate, iFrameInterval);
@@ -337,7 +355,7 @@ public class ScreenEncoder implements Device.RotationListener {
                     capture.start(surface);
                     codec.start();
 
-                    alive = encode(codec, outputStream);
+                    alive = encode(codec, packetOutputStream);
                     errorCount = 0;
                 } catch (IllegalStateException | IllegalArgumentException e) {
                     Ln.e("Encoding error: " + e.getClass().getName(), e);
