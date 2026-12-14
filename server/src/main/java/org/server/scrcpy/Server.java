@@ -29,10 +29,10 @@ public final class Server {
                 try {
                     screenEncoder.streamScreen(options, device, connection.getOutputStream());
                 } catch (IOException e) {
-                    Ln.w("Screen session ended; waiting for client reconnect", e);
+                    Ln.e("Screen session ended; waiting for client reconnect", e);
                 }
             } catch (IOException e) {
-                Ln.w("Unable to establish scrcpy client session; retrying", e);
+                Ln.e("Unable to establish scrcpy client session; retrying", e);
                 try {
                     Thread.sleep(250);
                 } catch (InterruptedException interrupted) {
