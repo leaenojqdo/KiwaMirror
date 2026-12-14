@@ -250,9 +250,20 @@ public class AudioDecoder {
                     output.limit(info.offset + info.size);
                     byte[] pcm = new byte[info.size];
                     output.get(pcm);
-                    int written = track.write(pcm, 0, pcm.length, AudioTrack.WRITE_BLOCKING);
-                    if (written < 0) {
-                        throw new IllegalStateException("AudioTrack write failed: " + written);
+                    int offset = 0;
+                    while (offset < pcm.length && running.get()) {
+                        int written = track.write(pcm, offset, pcm.length - offset,
+                                AudioTrack.WRITE_BLOCKING);
+                        if (written < 0) {
+                            throw new IllegalStateException("AudioTrack write failed: " + written);
+                        }
+                        if (written == 0) {
+                            break;
+                        }
+                        offset += written;
+                    }
+                    if (offset < pcm.length && running.get()) {
+                        Log.w(TAG, "AudioTrack accepted only " + offset + "/" + pcm.length + " PCM bytes");
                     }
                     recoveryAttempts = 0;
                 }

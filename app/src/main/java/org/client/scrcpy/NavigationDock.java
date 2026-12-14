@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 /** Shared bottom navigation for KiwaMirror's three top-level screens. */
@@ -45,16 +46,17 @@ public final class NavigationDock {
             item.setBackground(pill);
         }
         int color = active ? Color.rgb(66, 183, 244) : Color.rgb(153, 174, 193);
-        TextView icon = new TextView(a);
-        icon.setText(glyph);
-        icon.setTextSize(22);
-        icon.setTextColor(color);
+        ImageView icon = new ImageView(a);
+        int iconResource = "home".equals(target) ? R.drawable.ic_nav_home
+                : "devices".equals(target) ? R.drawable.ic_nav_devices : R.drawable.ic_nav_settings;
+        icon.setImageResource(iconResource);
+        icon.setColorFilter(color);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(a, 23), dp(a, 23)));
         TextView title = new TextView(a);
         title.setText(label);
         title.setTextSize(11);
         title.setTextColor(color);
         title.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
-        item.addView(icon);
         item.addView(title);
         item.setContentDescription(label);
         item.setClickable(true);

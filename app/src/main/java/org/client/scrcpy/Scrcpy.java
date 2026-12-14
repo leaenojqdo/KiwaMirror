@@ -567,7 +567,7 @@ public class Scrcpy extends Service {
                                 }
                             } else if (latencyMs <= 1500) {
                                 videoDecoder.decodeSample(packet, videoPacket.headLength(), packet.length - videoPacket.headLength(),
-                                        0, videoPacket.flag.getFlag());
+                                        videoPacket.presentationTimeStamp, videoPacket.flag.getFlag());
                             } else {
                                 waitKeyFrame = true;
                                 lastKeyframeRequest = System.currentTimeMillis();

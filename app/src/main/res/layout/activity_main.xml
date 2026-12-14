@@ -493,12 +493,12 @@
             android:gravity="center"
             android:orientation="vertical"
             android:contentDescription="@string/nav_home">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⌂"
-                android:textColor="@color/accent"
-                android:textSize="25sp" />
+            <ImageView
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:src="@drawable/ic_nav_home"
+                android:tint="@color/accent"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -516,12 +516,12 @@
             android:gravity="center"
             android:orientation="vertical"
             android:contentDescription="@string/nav_devices">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="▣"
-                android:textColor="@color/text_secondary"
-                android:textSize="23sp" />
+            <ImageView
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:src="@drawable/ic_nav_devices"
+                android:tint="@color/text_secondary"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -539,12 +539,12 @@
             android:gravity="center"
             android:orientation="vertical"
             android:contentDescription="@string/nav_settings">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⚙"
-                android:textColor="@color/text_secondary"
-                android:textSize="22sp" />
+            <ImageView
+                android:layout_width="23dp"
+                android:layout_height="23dp"
+                android:src="@drawable/ic_nav_settings"
+                android:tint="@color/text_secondary"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
