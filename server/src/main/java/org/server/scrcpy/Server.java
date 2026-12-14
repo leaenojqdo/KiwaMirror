@@ -4,6 +4,7 @@ import org.server.scrcpy.util.Workarounds;
 
 import java.io.IOException;
 import java.net.BindException;
+import java.net.SocketTimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Server {
@@ -42,6 +43,10 @@ public final class Server {
             } catch (IOException e) {
                 if (e instanceof BindException) {
                     Ln.w("Another scrcpy server session already owns port 7007; this instance will exit");
+                    break;
+                }
+                if (e instanceof SocketTimeoutException) {
+                    Ln.i("No client reconnected before the idle timeout; scrcpy server is shutting down");
                     break;
                 }
                 Ln.e("Unable to establish scrcpy client session; retrying", e);
