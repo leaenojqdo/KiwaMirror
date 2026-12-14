@@ -366,7 +366,7 @@ public class Scrcpy extends Service {
 
 
                 dataOutputStream = new DataOutputStream(socket.getOutputStream());
-                attempts = 0;
+                attempts = 8; // Keep a bounded reconnect budget after a successful handshake.
                 byte[] buf = new byte[16];
                 dataInputStream.readFully(buf, 0, 16);
                 int[] handshake = new int[4];
@@ -431,6 +431,7 @@ public class Scrcpy extends Service {
                         e.printStackTrace();
                     }
                 }
+                socket_status = false;
                 socketInputStream = null;
                 socketOutputStream = null;
                 // 清除事件队列
@@ -454,7 +455,7 @@ public class Scrcpy extends Service {
         return false;
     }
 
-    private void loop(DataInputStream dataInputStream, DataOutputStream dataOutputStream, int delay) throws InterruptedException {
+    private void loop(DataInputStream dataInputStream, DataOutputStream dataOutputStream, int delay) throws IOException, InterruptedException {
         VideoPacket.StreamSettings streamSettings = null;
         byte[] packetSize = new byte[4];
 
@@ -482,12 +483,7 @@ public class Scrcpy extends Service {
                         byte[] data = ControlPacket.toArray(MediaPacket.Type.CONTROL, sendevent);
                         dataOutputStream.write(data);
                     } catch (IOException e) {
-                        e.printStackTrace();
-                        if (serviceCallbacks != null) {
-                            serviceCallbacks.errorDisconnect();
-                        }
-                        LetServceRunning.set(false);
-                        break;
+                        throw e;
                     }
                     drained++;
                     if (drained >= 64) {
@@ -502,12 +498,8 @@ public class Scrcpy extends Service {
                     waitEvent = false;
                     dataInputStream.readFully(packetSize, 0, 4);
                     int size = ByteUtils.bytesToInt(packetSize);
-                    if (size > 4 * 1024 * 1024) {  // 如果单个数据包大于 4m ，直接断开连接
-                        if (serviceCallbacks != null) {
-                            serviceCallbacks.errorDisconnect();
-                        }
-                        LetServceRunning.set(false);
-                        return;
+                    if (size < 10 || size > 4 * 1024 * 1024) {
+                        throw new IOException("Invalid media packet length: " + size);
                     }
                     byte[] packet = new byte[size];
                     dataInputStream.readFully(packet, 0, size);
@@ -560,7 +552,7 @@ public class Scrcpy extends Service {
                                     lastVideoOffset = System.currentTimeMillis() - (videoPacket.presentationTimeStamp / 1000);
                                 }
                                 videoDecoder.decodeSample(packet, videoPacket.headLength(), packet.length - videoPacket.headLength(),
-                                        0, videoPacket.flag.getFlag());
+                                        videoPacket.presentationTimeStamp, videoPacket.flag.getFlag());
                             } else if (waitKeyFrame) {
                                 long now = System.currentTimeMillis();
                                 if (now - lastKeyframeRequest > 400) {
@@ -597,16 +589,13 @@ public class Scrcpy extends Service {
                             if (System.currentTimeMillis() - (lastAudioOffset + (audioPacket.presentationTimeStamp / 1000)) < delay) {
                                 if(audioDecoder != null){
                                     audioDecoder.decodeSample(packet, audioPacket.headLength(), packet.length - audioPacket.headLength(),
-                                            0, audioPacket.flag.getFlag());
+                                            audioPacket.presentationTimeStamp, audioPacket.flag.getFlag());
                                 }
                             }
                         }
                     }
 
                 }
-            } catch (IOException e) {
-                Log.e("Scrcpy", "IOException: " + e.getMessage());
-                e.printStackTrace();
             } finally {
                 if (waitEvent) {
                     Thread.sleep(5);
