@@ -140,21 +140,21 @@ public final class GenymobileSession {
             // the remote server connects through "adb reverse". Prefer the normal
             // port, but fall back to an OS-assigned loopback port if another device
             // already owns it.
-            ServerSocket listener = new ServerSocket();
-            listener.setReuseAddress(true);
+            ServerSocket reverseListener = new ServerSocket();
+            reverseListener.setReuseAddress(true);
             try {
-                listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), localPort));
+                reverseListener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), localPort));
             } catch (BindException portBusy) {
-                try { listener.close(); } catch (IOException ignored) { }
-                listener = new ServerSocket();
-                listener.setReuseAddress(true);
-                listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0));
+                try { reverseListener.close(); } catch (IOException ignored) { }
+                reverseListener = new ServerSocket();
+                reverseListener.setReuseAddress(true);
+                reverseListener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0));
                 SessionLog.i("Preferred Genymobile port " + localPort
-                        + " is busy; using isolated port " + listener.getLocalPort());
+                        + " is busy; using isolated port " + reverseListener.getLocalPort());
             }
-            int reversePort = listener.getLocalPort();
-            listener.setSoTimeout(20000);
-            reverseServerSocket = listener;
+            int reversePort = reverseListener.getLocalPort();
+            reverseListener.setSoTimeout(20000);
+            reverseServerSocket = reverseListener;
             if (!running.get()) return;
 
             String reverse = AdbHelper.adbCmd(context, "-s", serial, "reverse",
@@ -181,9 +181,9 @@ public final class GenymobileSession {
             startRemoteServer(remoteJar, tag, scid, videoCodec);
             if (!running.get()) return;
 
-            videoSocket = acceptReverse(listener, "video");
-            if (audioEnabled) audioSocket = acceptReverse(listener, "audio");
-            controlSocket = acceptReverse(listener, "control");
+            videoSocket = acceptReverse(reverseListener, "video");
+            if (audioEnabled) audioSocket = acceptReverse(reverseListener, "audio");
+            controlSocket = acceptReverse(reverseListener, "control");
             SessionLog.i("Genymobile reverse channels accepted: video"
                     + (audioEnabled ? ", audio" : "") + ", control");
             // Unlike video/audio, the device-to-client control channel may stay
@@ -504,8 +504,8 @@ public final class GenymobileSession {
         Thread cleanup = new Thread(() -> {
             try {
                 // Remove only this device's reverse mapping before a subsequent session can reuse the listener.
-                Thread worker = workerThread;
-                if (worker != null && worker != Thread.currentThread()) worker.join(2500L);
+                Thread sessionWorker = workerThread;
+                if (sessionWorker != null && sessionWorker != Thread.currentThread()) sessionWorker.join(2500L);
                 removeReverse();
                 Thread server = serverThread;
                 if (server != null && server != Thread.currentThread()) server.join(2500L);
