@@ -189,11 +189,16 @@ public final class GenymobileSession {
 
             controlOutput = new DataOutputStream(controlSocket.getOutputStream());
             startDeviceMessageReader(controlSocket);
+
+            // Publish the completed handshake before the reader can fail. Otherwise
+            // an immediate EOF could report failure while the owner still considers
+            // the session "not connected", then this callback would mark it online.
+            if (listener != null) listener.onConnected(deviceName, width, height);
+            if (!running.get()) return;
+
             videoThread = new Thread(() -> readVideo(videoInput), "KiwaMirror-GenymobileVideo");
             videoThread.setDaemon(true);
             videoThread.start();
-
-            if (listener != null) listener.onConnected(deviceName, width, height);
         } catch (Throwable error) {
             if (running.get()) {
                 Log.e(TAG, "Genymobile engine failed", error);
