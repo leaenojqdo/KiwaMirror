@@ -94,6 +94,8 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private boolean first_time = true;
     private boolean result_of_Rotation = false;
     private boolean serviceBound = false;
+    private boolean serviceBinding = false;
+    private boolean mirrorExitInProgress = false;
     // 如果 pause 切换到后台，断开后，自动重连
     // 该状态禁止保存恢复
     private boolean resumeScrcpy = false;
@@ -138,6 +140,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                         Toast.LENGTH_SHORT).show();
             }
         }
+
     };
 
     private boolean autoResolutionEnabled = false;
@@ -150,8 +153,17 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         @Override
         public void onServiceConnected(ComponentName componentName, IBinder iBinder) {
             scrcpy = ((Scrcpy.MyServiceBinder) iBinder).getService();
-            scrcpy.setServiceCallbacks(MainActivity.this);
             serviceBound = true;
+            serviceBinding = false;
+            if (mirrorExitInProgress || isFinishing()) {
+                scrcpy.StopService();
+                scrcpy = null;
+                serviceBound = false;
+                serviceBinding = false;
+                try { unbindService(serviceConnection); } catch (Exception ignored) { }
+                return;
+            }
+            scrcpy.setServiceCallbacks(MainActivity.this);
             if (first_time) {
                 if (!Progress.isShowing()) {
                     Progress.showDialog(MainActivity.this, getString(R.string.please_wait));
@@ -198,6 +210,8 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         @Override
         public void onServiceDisconnected(ComponentName componentName) {
             serviceBound = false;
+            serviceBinding = false;
+            scrcpy = null;
         }
     };
 
@@ -207,23 +221,33 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
 
     // userDisconnect ：是否为用户手动断开连接
     private void showMainView(boolean userDisconnect) {
+        if (mirrorExitInProgress) return;
+        mirrorExitInProgress = true;
+        timestamp = 0;
+        resumeScrcpy = false;
         // 先停止 Scrcpy 服务（停止视频流），再关闭 usbAdb。
         // 若先关 USB 连接，readerThread 可能正阻塞在 bulkTransfer 上，
         // 强制中断传输会导致设备被重新枚举（deviceId 变化），授权丢失，
         // 下次启动连接时就会重新弹 USB 授权请求。
         if (scrcpy != null) {
             scrcpy.StopService();
+        } else if (serviceBinding) {
+            // startService() has already created the service, but its binder may
+            // not have arrived yet. Unbinding alone would leave it running.
+            stopService(new Intent(this, Scrcpy.class));
         }
         if (usbAdb != null) {
             usbAdb.close();
             usbAdb = null;
         }
-        try {
-            // 可能会导致重复解绑，所以捕获异常
-            unbindService(serviceConnection);
-        } catch (Exception e) {
-            e.printStackTrace();
+        if (serviceBinding || serviceBound) {
+            try {
+                unbindService(serviceConnection);
+            } catch (Exception e) {
+                Log.w("Scrcpy", "Service was already unbound during mirror exit", e);
+            }
         }
+        serviceBinding = false;
         if (surfaceView != null && surfaceCallback != null) {
             surfaceView.getHolder().removeCallback(surfaceCallback);
             surfaceView = null;
@@ -240,6 +264,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         }
         // 退出连接，需要处理额外的事件
         connectExitExt(userDisconnect);
+        mirrorExitInProgress = false;
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
@@ -1139,7 +1164,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private void start_Scrcpy_service() {
         Intent intent = new Intent(this, Scrcpy.class);
         startService(intent);
-        bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
+        serviceBinding = bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
     }
 
     @Override
@@ -1171,6 +1196,19 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
             backInvokedCallback = null;
+        }
+        if (isFinishing()) {
+            if (scrcpy != null) {
+                scrcpy.StopService();
+                scrcpy = null;
+            } else if (serviceBinding) {
+                stopService(new Intent(this, Scrcpy.class));
+            }
+            if (serviceBinding || serviceBound) {
+                try { unbindService(serviceConnection); } catch (Exception ignored) { }
+                serviceBinding = false;
+                serviceBound = false;
+            }
         }
         super.onDestroy();
         if (usbAdb != null) {
@@ -1281,7 +1319,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
 
     private void handleBackPressed() {
         if (timestamp == 0) {
-            if (serviceBound) {
+            if (serviceBound || serviceBinding) {
                 timestamp = SystemClock.uptimeMillis();
                 Toast.makeText(context, "Press again to exit", Toast.LENGTH_SHORT).show();
             } else {
@@ -1289,9 +1327,9 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             }
         } else {
             long now = SystemClock.uptimeMillis();
-            if (now < timestamp + 1000) {
+            if (now < timestamp + 2000) {
                 timestamp = 0;
-                if (serviceBound) {
+                if (serviceBound || serviceBinding) {
                     showMainView(true);
                     first_time = true;
                 } else {

@@ -720,6 +720,29 @@ public class Scrcpy extends Service {
         void errorDisconnect();
     }
 
+    @Override
+    public void onDestroy() {
+        // The service may outlive its Activity. Release the active engine and
+        // media resources as a final safety net after interrupted UI shutdown.
+        LetServceRunning.set(false);
+        GenymobileSession official = genymobileSession;
+        genymobileSession = null;
+        if (official != null) official.stop();
+        closeQuietly(socketInputStream);
+        closeQuietly(socketOutputStream);
+        socketInputStream = null;
+        socketOutputStream = null;
+        if (videoDecoder != null) videoDecoder.stop();
+        if (audioDecoder != null) audioDecoder.stop();
+        super.onDestroy();
+    }
+
+    private static void closeQuietly(java.io.Closeable closeable) {
+        if (closeable != null) {
+            try { closeable.close(); } catch (IOException ignored) { }
+        }
+    }
+
     public class MyServiceBinder extends Binder {
         public Scrcpy getService() {
             return Scrcpy.this;

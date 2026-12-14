@@ -16,26 +16,25 @@ import org.client.scrcpy.utils.ExecUtil;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.EOFException;
 import java.io.IOException;
+import java.net.BindException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
-import java.nio.ByteBuffer;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Client transport for the pinned Genymobile scrcpy server protocol.
  *
- * The server is started through ADB and exposes one abstract local socket.
- * ADB forward maps a local TCP port to it; the client opens video, optional
- * audio, then control sockets in the exact order expected by DesktopConnection.
+ * The server is started through ADB and connects back through an ADB reverse
+ * tunnel. The client accepts video, optional audio, then control sockets in
+ * the exact order expected by Genymobile's DesktopConnection.
  */
 public final class GenymobileSession {
     private static final String TAG = "Scrcpy";
     private static final String REMOTE_DIR = "/data/local/tmp";
-    private static final int CONNECT_TIMEOUT_MS = 500;
-    private static final int CONNECT_ATTEMPTS = 18;
     private static final int SOCKET_TIMEOUT_MS = 30000;
 
     public interface Listener {
@@ -59,11 +58,14 @@ public final class GenymobileSession {
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     private volatile Surface surface;
+    private volatile ServerSocket reverseServerSocket;
     private volatile Socket videoSocket;
     private volatile Socket audioSocket;
     private volatile Socket controlSocket;
     private volatile DataOutputStream controlOutput;
     private volatile Thread serverThread;
+    private volatile Thread workerThread;
+    private final AtomicBoolean cleanupStarted = new AtomicBoolean(false);
     private volatile Thread videoThread;
     private volatile Thread audioThread;
     private volatile Thread deviceMessageThread;
@@ -100,6 +102,7 @@ public final class GenymobileSession {
         if (audioEnabled && audioDecoder != null) audioDecoder.start();
         Thread worker = new Thread(this::run, "KiwaMirror-GenymobileSession");
         worker.setDaemon(true);
+        workerThread = worker;
         worker.start();
     }
 
@@ -116,6 +119,7 @@ public final class GenymobileSession {
 
             int scid = (int) (SystemClock.elapsedRealtime() & 0x7fffffff);
             if (scid == 0) scid = 1;
+            currentScid = scid;
             String socketName = "scrcpy_" + String.format(Locale.US, "%08x", scid);
             String remoteJar = REMOTE_DIR + "/kiwamirror-scrcpy-server-" + tag.replaceAll("[^A-Za-z0-9._-]", "_") + ".jar";
 
@@ -127,40 +131,61 @@ public final class GenymobileSession {
             }
             SessionLog.i("Genymobile server pushed: " + remoteJar);
 
+            // Remove only this device's previous forward. The old bundled engine
+            // may have left it behind; never use --remove-all because other devices
+            // can have independent ADB sessions.
             AdbHelper.adbCmd(context, "-s", serial, "forward", "--remove", "tcp:" + localPort);
+
+            // Use scrcpy's default reverse tunnel: the app listens locally and
+            // the remote server connects through "adb reverse". Prefer the normal
+            // port, but fall back to an OS-assigned loopback port if another device
+            // already owns it.
+            ServerSocket listener = new ServerSocket();
+            listener.setReuseAddress(true);
+            try {
+                listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), localPort));
+            } catch (BindException portBusy) {
+                try { listener.close(); } catch (IOException ignored) { }
+                listener = new ServerSocket();
+                listener.setReuseAddress(true);
+                listener.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0));
+                SessionLog.i("Preferred Genymobile port " + localPort
+                        + " is busy; using isolated port " + listener.getLocalPort());
+            }
+            int reversePort = listener.getLocalPort();
+            listener.setSoTimeout(20000);
+            reverseServerSocket = listener;
             if (!running.get()) return;
-            String forward = AdbHelper.adbCmd(context, "-s", serial, "forward",
-                    "tcp:" + localPort, "localabstract:" + socketName);
+
+            String reverse = AdbHelper.adbCmd(context, "-s", serial, "reverse",
+                    "localabstract:" + socketName, "tcp:" + reversePort);
             if (!running.get()) {
-                removeForward();
+                removeReverse();
                 return;
             }
-            String forwardLower = forward == null ? "" : forward.toLowerCase(Locale.US);
-            if (forward == null || forwardLower.contains("error")
-                    || forwardLower.contains("cannot") || forwardLower.contains("failed")) {
-                throw new IOException("Could not create Genymobile ADB forward: " + forward);
+            String reverseLower = reverse == null ? "" : reverse.toLowerCase(Locale.US);
+            String reverseList = AdbHelper.adbCmd(context, "-s", serial, "reverse", "--list");
+            if (!running.get()) {
+                removeReverse();
+                return;
             }
-            SessionLog.i("Genymobile ADB forward ready: tcp:" + localPort + " -> " + socketName);
+            if (reverseLower.contains("error") || reverseLower.contains("cannot")
+                    || reverseLower.contains("failed") || reverseList == null
+                    || !reverseList.contains("localabstract:" + socketName)
+                    || !reverseList.contains("tcp:" + reversePort)) {
+                throw new IOException("Genymobile ADB reverse mapping was not created. "
+                        + "Command output: " + reverse + "; active mappings: " + reverseList);
+            }
+            SessionLog.i("Genymobile ADB reverse verified: " + socketName + " -> tcp:" + reversePort);
 
             startRemoteServer(remoteJar, tag, scid, videoCodec);
             if (!running.get()) return;
 
-            // "adb forward" creates the local TCP listener before app_process has
-            // necessarily bound its abstract Unix socket. Connecting immediately
-            // can therefore succeed locally and then be closed by adbd with EOF.
-            // Wait until the remote scrcpy socket is actually present before opening
-            // the three protocol channels.
-            waitForRemoteSocket(socketName);
-            if (!running.get()) return;
-
-            videoSocket = connectForwarded();
-            SessionLog.i("Genymobile video channel connected");
-            if (audioEnabled) {
-                audioSocket = connectForwarded();
-                SessionLog.i("Genymobile audio channel connected");
-            }
-            controlSocket = connectForwarded();
-            SessionLog.i("Genymobile control channel connected");
+            videoSocket = acceptReverse(listener, "video");
+            if (audioEnabled) audioSocket = acceptReverse(listener, "audio");
+            controlSocket = acceptReverse(listener, "control");
+            SessionLog.i("Genymobile reverse channels accepted: video"
+                    + (audioEnabled ? ", audio" : "") + ", control");
             // Unlike video/audio, the device-to-client control channel may stay
             // silent for long periods. A read timeout would permanently kill
             // clipboard/feedback handling after 30 seconds of inactivity.
@@ -235,7 +260,7 @@ public final class GenymobileSession {
                 "com.genymobile.scrcpy.Server",
                 version,
                 "scid=" + String.format(Locale.US, "%08x", scid),
-                "tunnel_forward=true",
+                "tunnel_forward=false",
                 "send_dummy_byte=false",
                 "send_device_meta=true",
                 "send_stream_meta=true",
@@ -285,47 +310,15 @@ public final class GenymobileSession {
         serverThread.start();
     }
 
-    private void waitForRemoteSocket(String socketName) throws IOException, InterruptedException {
-        final int attempts = 60;
-        final long intervalMs = 150;
-        String lastSocketList = "";
-        SessionLog.i("Waiting for remote scrcpy socket " + socketName);
-        for (int attempt = 0; attempt < attempts && running.get(); attempt++) {
-            lastSocketList = AdbHelper.adbCmd(context, "-s", serial, "shell",
-                    "cat", "/proc/net/unix");
-            if (lastSocketList != null && lastSocketList.contains(socketName)) {
-                SessionLog.i("Remote scrcpy socket is listening: " + socketName
-                        + " (attempt " + (attempt + 1) + ")");
-                return;
-            }
-            if (serverThread != null && !serverThread.isAlive()) {
-                throw new IOException("Genymobile server exited before opening "
-                        + socketName + ". Last /proc/net/unix response: " + lastSocketList);
-            }
-            Thread.sleep(intervalMs);
-        }
-        if (!running.get()) return;
-        throw new IOException("Timed out waiting for remote scrcpy socket " + socketName
-                + ". Last /proc/net/unix response: " + lastSocketList);
-    }
-
-    private Socket connectForwarded() throws IOException, InterruptedException {
-        IOException last = null;
-        for (int attempt = 0; attempt < CONNECT_ATTEMPTS && running.get(); attempt++) {
-            Socket socket = new Socket();
-            try {
-                socket.connect(new InetSocketAddress("127.0.0.1", localPort), CONNECT_TIMEOUT_MS);
-                socket.setTcpNoDelay(true);
-                socket.setKeepAlive(true);
-                socket.setSoTimeout(SOCKET_TIMEOUT_MS);
-                return socket;
-            } catch (IOException error) {
-                last = error;
-                try { socket.close(); } catch (IOException ignored) { }
-                Thread.sleep(200);
-            }
-        }
-        throw new IOException("Could not connect to Genymobile forwarded socket", last);
+    private Socket acceptReverse(ServerSocket listener, String channel)
+            throws IOException {
+        if (!running.get()) throw new IOException("Session stopped before " + channel + " channel");
+        Socket socket = listener.accept();
+        socket.setTcpNoDelay(true);
+        socket.setKeepAlive(true);
+        socket.setSoTimeout(SOCKET_TIMEOUT_MS);
+        SessionLog.i("Genymobile " + channel + " reverse channel accepted");
+        return socket;
     }
 
     private void readVideo(DataInputStream input) {
@@ -497,26 +490,51 @@ public final class GenymobileSession {
         if (!running.compareAndSet(true, false)) return;
         SessionLog.e("Genymobile media/control stream failed", error);
         if (listener != null) listener.onFailure(error);
-        closeSockets();
-        stopDecoders();
-        removeForward();
+        stop();
     }
 
     public void stop() {
         boolean wasRunning = running.getAndSet(false);
         if (wasRunning) SessionLog.i("Stopping Genymobile session " + tag);
         closeSockets();
-        if (wasRunning) stopDecoders();
-        removeForward();
-    }
-
-    private void removeForward() {
-        Thread cleanup = new Thread(() ->
-                AdbHelper.adbCmd(context, "-s", serial, "forward", "--remove", "tcp:" + localPort),
-                "KiwaMirror-GenymobileCleanup");
+        stopDecoders();
+        Thread worker = workerThread;
+        if (worker != null && worker != Thread.currentThread()) worker.interrupt();
+        if (!cleanupStarted.compareAndSet(false, true)) return;
+        Thread cleanup = new Thread(() -> {
+            try {
+                // Remove only this device's reverse mapping before a subsequent session can reuse the listener.
+                Thread worker = workerThread;
+                if (worker != null && worker != Thread.currentThread()) worker.join(2500L);
+                removeReverse();
+                Thread server = serverThread;
+                if (server != null && server != Thread.currentThread()) server.join(2500L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (Throwable error) {
+                Log.w(TAG, "Genymobile cleanup did not complete cleanly", error);
+                SessionLog.e("Genymobile cleanup failed", error);
+            }
+        }, "KiwaMirror-GenymobileCleanup");
         cleanup.setDaemon(true);
         cleanup.start();
     }
+
+    private void removeReverse() {
+        try {
+            AdbHelper.adbCmd(context, "-s", serial, "reverse", "--remove",
+                    "localabstract:scrcpy_" + String.format(Locale.US, "%08x", currentScid));
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not remove Genymobile ADB reverse", error);
+        }
+        ServerSocket listener = reverseServerSocket;
+        reverseServerSocket = null;
+        if (listener != null) {
+            try { listener.close(); } catch (IOException ignored) { }
+        }
+    }
+
+    private volatile int currentScid;
 
     private void stopDecoders() {
         if (videoDecoder != null) videoDecoder.stop();
@@ -524,6 +542,11 @@ public final class GenymobileSession {
     }
 
     private void closeSockets() {
+        ServerSocket listener = reverseServerSocket;
+        reverseServerSocket = null;
+        if (listener != null) {
+            try { listener.close(); } catch (IOException ignored) { }
+        }
         close(videoSocket);
         close(audioSocket);
         close(controlSocket);
