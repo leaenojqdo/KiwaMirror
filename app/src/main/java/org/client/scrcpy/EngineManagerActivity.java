@@ -37,8 +37,17 @@ public class EngineManagerActivity extends Activity {
     private void load(){
         content.removeAllViews();section(getString(R.string.engine_active_section));
         String selected=EngineManager.selectedTag(this);
+        String officialSelected=EngineManager.selectedOfficialTag(this);
+        boolean officialActive=EngineManager.isOfficialSelected(this);
         boolean valid=!selected.isEmpty() && EngineManager.isInstalled(this,selected);
-        if(selected.isEmpty()){
+        if(officialActive){
+            card("Genymobile scrcpy · "+officialSelected,getString(R.string.engine_official_active_desc),
+                    v->{EngineManager.selectBundled(this);Toast.makeText(this,R.string.engine_selected_toast,Toast.LENGTH_SHORT).show();load();},
+                    getString(R.string.engine_use_builtin));
+        }else if(!officialSelected.isEmpty()){
+            card(getString(R.string.engine_invalid_title),getString(R.string.engine_invalid_desc),
+                    v->{EngineManager.selectBundled(this);load();},getString(R.string.engine_use_builtin));
+        }else if(selected.isEmpty()){
             card(getString(R.string.engine_builtin_title),getString(R.string.engine_builtin_desc),null,null);
         }else if(valid){
             card("KiwaMirror · "+selected,getString(R.string.engine_selected_desc),
@@ -54,7 +63,7 @@ public class EngineManagerActivity extends Activity {
             catch(Exception e){runOnUiThread(()->{if(loading!=null)loading.setText(getString(R.string.engine_load_failed,e.getMessage()));});}
         },"KiwaMirror-EngineCatalog").start();
         section(getString(R.string.engine_official_section));
-        TextView officialNote = text(getString(R.string.engine_official_staging_note),12,Color.rgb(218,190,142));
+        TextView officialNote = text(getString(R.string.engine_official_staging_note),12,Color.rgb(163,184,203));
         officialNote.setPadding(dp(4),0,dp(4),dp(8));
         content.addView(officialNote);
         TextView officialLoading = text(getString(R.string.engine_official_loading),13,Color.rgb(163,184,203));
@@ -80,9 +89,20 @@ public class EngineManagerActivity extends Activity {
         }
         for (EngineManager.OfficialRelease release : releases) {
             boolean installed = EngineManager.isOfficialInstalled(this, release.tag);
+            boolean active = EngineManager.isOfficialSelected(this)
+                    && release.tag.equals(EngineManager.selectedOfficialTag(this));
             String detail = getString(installed ? R.string.engine_official_staged : R.string.engine_official_available,
                     (int)(release.size / 1024));
-            card("scrcpy " + release.tag, detail, installed ? null : v -> {
+            if (active) detail += " · " + getString(R.string.engine_active);
+            View.OnClickListener action = active ? null : installed ? v -> {
+                try {
+                    EngineManager.selectOfficial(this, release.tag);
+                    Toast.makeText(this,R.string.engine_official_selected,Toast.LENGTH_SHORT).show();
+                    load();
+                } catch (Exception e) {
+                    Toast.makeText(this,getString(R.string.engine_install_failed,e.getMessage()),Toast.LENGTH_LONG).show();
+                }
+            } : v -> {
                 if (downloadInProgress) return;
                 downloadInProgress = true;
                 Toast.makeText(this,R.string.engine_download_started,Toast.LENGTH_SHORT).show();
@@ -96,7 +116,11 @@ public class EngineManagerActivity extends Activity {
                         downloadInProgress = false;
                     }
                 },"Genymobile-ServerDownload").start();
-            }, installed ? null : getString(R.string.engine_official_download));
+            };
+            String actionLabel = active ? null : installed
+                    ? getString(R.string.engine_official_activate)
+                    : getString(R.string.engine_official_download);
+            card("scrcpy " + release.tag, detail, action, actionLabel);
         }
     }
 
@@ -110,7 +134,7 @@ public class EngineManagerActivity extends Activity {
             detail+=" · "+getString(R.string.engine_size_kb,(int)(r.size/1024));
             card(r.title,detail,v->{
                 if(installed){
-                    getSharedPreferences("kiwamirror_engine",MODE_PRIVATE).edit().putString("selected_tag",r.tag).apply();
+                    EngineManager.selectKiwaMirror(this,r.tag);
                     Toast.makeText(this,R.string.engine_selected_toast,Toast.LENGTH_SHORT).show();load();
                 }else{
                     if(downloadInProgress)return;

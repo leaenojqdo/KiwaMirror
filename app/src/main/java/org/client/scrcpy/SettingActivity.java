@@ -36,6 +36,17 @@ public class SettingActivity extends Activity {
         TextView title=text(getString(R.string.settings_title),22,Color.WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);
         titles.addView(text(getString(R.string.settings_subtitle),12,Color.rgb(163,184,203)));header.addView(titles);root.addView(header);
         ScrollView scroll=new ScrollView(this);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(4),dp(16),dp(20));
+        section(content,getString(R.string.settings_section_stream));
+        addSpinner(content,getString(R.string.settings_default_resolution),R.array.options_resolution_keys,
+                Constant.PREFERENCE_SPINNER_RESOLUTION);
+        addSpinner(content,getString(R.string.settings_default_bitrate),R.array.options_bitrate_keys,
+                Constant.PREFERENCE_SPINNER_BITRATE);
+        addSpinner(content,getString(R.string.settings_default_codec),R.array.options_codec_keys,
+                Constant.PREFERENCE_SPINNER_CODEC);
+        addSpinner(content,getString(R.string.settings_default_fps),R.array.options_fps_keys,
+                Constant.PREFERENCE_SPINNER_FPS);
+        addSpinner(content,getString(R.string.settings_default_delay),R.array.options_delay_keys,
+                Constant.PREFERENCE_SPINNER_DELAY);
         section(content,getString(R.string.settings_section_connection));
         addSwitch(content,getString(R.string.settings_default_audio),getString(R.string.settings_default_audio_desc),Constant.AUDIO_FORWARD,true,
                 (button,checked)->PreUtils.put(this,Constant.AUDIO_FORWARD,checked));
@@ -59,6 +70,32 @@ public class SettingActivity extends Activity {
         version.setPadding(dp(4),dp(6),dp(4),dp(14));content.addView(version);
         scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         NavigationDock.attach(this,root,"settings");setContentView(root);
+    }
+    private void addSpinner(LinearLayout parent,String title,int entries,String preferenceKey){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16),dp(10),dp(16),dp(10));
+        card.setBackground(panel());
+        TextView heading=text(title,14,Color.WHITE);
+        heading.setTypeface(null,Typeface.BOLD);
+        card.addView(heading);
+        android.widget.Spinner spinner=new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<CharSequence> adapter=android.widget.ArrayAdapter.createFromResource(
+                this,entries,android.R.layout.simple_spinner_item);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        int selected=PreUtils.get(this,preferenceKey,0);
+        spinner.setSelection(selected>=0&&selected<adapter.getCount()?selected:0);
+        spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){
+                PreUtils.put(SettingActivity.this,preferenceKey,position);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent){}
+        });
+        card.addView(spinner);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.bottomMargin=dp(10);
+        parent.addView(card,p);
     }
     private void section(LinearLayout parent,String label){TextView t=text(label,12,Color.rgb(73,185,245));t.setTypeface(null,Typeface.BOLD);t.setPadding(dp(4),dp(18),dp(4),dp(8));parent.addView(t);}
     private void addSwitch(LinearLayout parent,String title,String detail,String key,boolean fallback,CompoundButton.OnCheckedChangeListener listener){

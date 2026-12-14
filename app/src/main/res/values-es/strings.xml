@@ -144,8 +144,15 @@
     <string name="home_section_connection">CONECTAR UN DISPOSITIVO</string>
     <string name="home_address_hint">Dirección ADB · IP:PUERTO</string>
     <string name="home_section_stream">AJUSTES DE TRANSMISIÓN</string>
+    <string name="network_adb_connection_failed">No se pudo conectar con el dispositivo mediante ADB.</string>
     <string name="settings_title">Configuración general</string>
     <string name="settings_subtitle">Preferencias de KiwaMirror</string>
+    <string name="settings_section_stream">AJUSTES PREDETERMINADOS DE TRANSMISIÓN</string>
+    <string name="settings_default_resolution">Resolución predeterminada</string>
+    <string name="settings_default_bitrate">Tasa de bits de vídeo</string>
+    <string name="settings_default_codec">Códec de vídeo</string>
+    <string name="settings_default_fps">Límite de fotogramas</string>
+    <string name="settings_default_delay">Tolerancia de latencia de audio</string>
     <string name="settings_section_connection">CONEXIÓN</string>
     <string name="settings_default_audio">Activar audio por defecto</string>
     <string name="settings_default_audio_desc">Usar transferencia de audio en las nuevas conexiones, salvo que el perfil del dispositivo indique otra cosa.</string>
@@ -176,7 +183,7 @@
     <string name="engine_no_releases_desc">Una versión de KiwaMirror debe incluir su paquete de servidor, suma de verificación y metadatos de protocolo para poder instalarse.</string>
     <string name="engine_official_section">SCRCPY OFICIAL DE GENYMOBILE</string>
     <string name="engine_official_title">Versiones oficiales de scrcpy</string>
-    <string name="engine_official_desc">Los servidores de Genymobile usan un protocolo distinto. Se muestran como referencia, pero no se pueden activar hasta implementar un adaptador compatible en KiwaMirror.</string>
+    <string name="engine_official_desc">Usa el servidor original de Genymobile con su protocolo de sockets compatible. Puedes conservar varias versiones verificadas y cambiar entre ellas desde aquí.</string>
     <string name="engine_view_official">Ver versiones oficiales</string>
     <string name="engine_installed">Instalado</string>
     <string name="engine_available">Disponible</string>
@@ -192,10 +199,13 @@
     <string name="engine_official_loading">Consultando la última versión oficial de Genymobile…</string>
     <string name="engine_official_latest">Última versión oficial: %1$s · solo referencia</string>
     <string name="engine_official_unavailable">La información de versiones oficiales no está disponible temporalmente.</string>
-    <string name="engine_official_staging_note">Los archivos oficiales se descargan de Genymobile y se verifican con SHA-256. Se guardan preparados; aún se necesita un cliente compatible para activarlos.</string>
+    <string name="engine_official_staging_note">Las versiones oficiales de Genymobile se descargan de GitHub y se verifican con SHA-256 antes de activarlas. El motor integrado de KiwaMirror permanece disponible como alternativa.</string>
     <string name="engine_official_empty">No se encontraron paquetes oficiales verificables.</string>
-    <string name="engine_official_staged">Verificado y preparado · %1$d KB · no activo</string>
+    <string name="engine_official_staged">Verificado e instalado · %1$d KB</string>
     <string name="engine_official_available">Servidor Android oficial · %1$d KB · se verificará SHA-256</string>
     <string name="engine_official_download">Descargar y verificar</string>
     <string name="engine_official_verified">Servidor oficial descargado y SHA-256 verificado.</string>
+    <string name="engine_official_activate">Activar esta versión</string>
+    <string name="engine_official_selected">Motor Genymobile activado.</string>
+    <string name="engine_official_active_desc">Esta versión verificada de Genymobile es el motor activo. El motor integrado de KiwaMirror sigue disponible para volver atrás.</string>
 </resources>

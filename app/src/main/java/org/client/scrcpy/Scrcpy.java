@@ -49,6 +49,7 @@ public class Scrcpy extends Service {
     // private byte[] event = null;
     private VideoDecoder videoDecoder;
     private AudioDecoder audioDecoder;
+    private volatile GenymobileSession genymobileSession;
     private final AtomicBoolean updateAvailable = new AtomicBoolean(false);
     private final IBinder mBinder = new MyServiceBinder();
     private volatile boolean first_time = true;
@@ -80,6 +81,11 @@ public class Scrcpy extends Service {
             this.surface = NewSurface;
         }
 
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.setSurface(NewSurface);
+            return;
+        }
         if (videoDecoder != null) {
             videoDecoder.start();
         }
@@ -123,6 +129,55 @@ public class Scrcpy extends Service {
         start(surface, serverAdr, screenHeight, screenWidth, delay, enableAudio, Options.CODEC_H264);
     }
 
+    public void start(Surface surface, String serverAdr, int screenHeight, int screenWidth,
+                      int delay, boolean enableAudio, String videoCodec,
+                      String remoteSerial, int bitRate, int maxFps) {
+        if (EngineManager.isOfficialSelected(this)) {
+            String[] localInfo = Util.getServerHostAndPort(serverAdr);
+            this.serverHost = localInfo[0];
+            this.serverPort = Integer.parseInt(localInfo[1]);
+            this.screenHeight = screenHeight;
+            this.screenWidth = screenWidth;
+            this.surface = surface;
+            this.videoMimeType = Options.CODEC_H265.equalsIgnoreCase(videoCodec) ? "video/hevc" : "video/avc";
+            videoDecoder = new VideoDecoder();
+            audioDecoder = enableAudio ? new AudioDecoder() : null;
+            String selectedTag = EngineManager.selectedOfficialTag(this);
+            genymobileSession = new GenymobileSession(this, remoteSerial, selectedTag, videoCodec,
+                    serverPort, Math.max(screenHeight, screenWidth), bitRate, maxFps,
+                    enableAudio, surface, videoDecoder, audioDecoder, new GenymobileSession.Listener() {
+                private boolean deliveredInitialSize;
+                @Override public void onConnected(String name, int width, int height) {
+                    remote_dev_resolution[0] = width;
+                    remote_dev_resolution[1] = height;
+                    remote_video_resolution[0] = width;
+                    remote_video_resolution[1] = height;
+                    socket_status = true;
+                    Log.i("Scrcpy", "Genymobile engine connected device=" + name
+                            + " video=" + width + "x" + height + " tag=" + selectedTag);
+                }
+                @Override public void onSizeChanged(int width, int height) {
+                    remote_dev_resolution[0] = width;
+                    remote_dev_resolution[1] = height;
+                    remote_video_resolution[0] = width;
+                    remote_video_resolution[1] = height;
+                    if (deliveredInitialSize && serviceCallbacks != null) {
+                        serviceCallbacks.loadNewRotation();
+                    }
+                    deliveredInitialSize = true;
+                }
+                @Override public void onFailure(Throwable error) {
+                    socket_status = false;
+                    Log.e("Scrcpy", "Genymobile session disconnected", error);
+                    if (serviceCallbacks != null) serviceCallbacks.errorDisconnect();
+                }
+            });
+            genymobileSession.start();
+            return;
+        }
+        start(surface, serverAdr, screenHeight, screenWidth, delay, enableAudio, videoCodec);
+    }
+
     public void start(Surface surface, String serverAdr, int screenHeight, int screenWidth, int delay, boolean enableAudio, String videoCodec) {
         String[] serverInfo = Util.getServerHostAndPort(serverAdr);
         this.serverHost = serverInfo[0];
@@ -142,6 +197,11 @@ public class Scrcpy extends Service {
     }
 
     public void pause() {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.pause();
+            return;
+        }
         if (videoDecoder != null) {
             videoDecoder.stop();
         }
@@ -152,6 +212,11 @@ public class Scrcpy extends Service {
     }
 
     public void resume() {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.resume();
+            return;
+        }
         if (videoDecoder != null) {
             videoDecoder.start();
         }
@@ -168,6 +233,15 @@ public class Scrcpy extends Service {
     }
 
     public void StopService() {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            genymobileSession = null;
+            official.stop();
+            socket_status = false;
+            LetServceRunning.set(false);
+            stopSelf();
+            return;
+        }
         DataOutputStream activeOutput = socketOutputStream;
         if (activeOutput != null) {
             try {
@@ -213,7 +287,7 @@ public class Scrcpy extends Service {
                 int[] mapped = mapTouchToRemote(touch_event.getX(i), touch_event.getY(i),
                         displayW, displayH, remoteW, remoteH);
                 sendTouchEvent(touch_event.getAction(), touch_event.getButtonState(),
-                        mapped[0], mapped[1], currentPointerId);
+                        mapped[0], mapped[1], currentPointerId, touch_event.getPressure(i));
             }
         } else {
             int[] mapped = mapTouchToRemote(touch_event.getX(), touch_event.getY(),
@@ -225,7 +299,7 @@ public class Scrcpy extends Service {
                         + " video=" + remote_video_resolution[0] + "x" + remote_video_resolution[1]);
             }
             sendTouchEvent(touch_event.getAction(), touch_event.getButtonState(),
-                    mapped[0], mapped[1], pointerId);
+                    mapped[0], mapped[1], pointerId, touch_event.getPressure());
         }
         return true;
     }
@@ -260,7 +334,12 @@ public class Scrcpy extends Service {
         return new int[]{x, y};
     }
 
-    private void sendTouchEvent(int action, int buttonState, int x, int y, int pointerId) {
+    private void sendTouchEvent(int action, int buttonState, int x, int y, int pointerId, float pressure) {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.sendTouch(action & 0xff, pointerId, x, y, pressure, 0, buttonState);
+            return;
+        }
         // 为支持多点触控，将 pointid 添加到最末尾
         // TODO : 后续需要改造 event 传输方式
         int[] buf = new int[]{action, buttonState, x, y, pointerId};
@@ -312,6 +391,11 @@ public class Scrcpy extends Service {
     }
 
     public void sendKeyevent(int keycode) {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.sendKeyPress(keycode);
+            return;
+        }
         int[] buf = new int[]{keycode};
 
         final byte[] array = new byte[buf.length * 4];   // https://stackoverflow.com/questions/2183240/java-integer-to-byte-array
@@ -448,6 +532,11 @@ public class Scrcpy extends Service {
      * 请求关键帧
      */
     public boolean requestNewKeyFrame() throws IOException {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.resetVideo();
+            return true;
+        }
         if (LetServceRunning.get() && socketOutputStream != null) {
             synchronized (socketOutputStream) {
                 socketOutputStream.write(CommandPacket.toArray(MediaPacket.Type.COMMAND, CommandPacket.CmdType.VIDEO_NEW_KEY_FRAME, new byte[0]));

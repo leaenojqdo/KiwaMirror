@@ -16,6 +16,8 @@ public final class EngineManager {
     public static final int PROTOCOL = BuildConfig.KIWA_ENGINE_PROTOCOL;
     private static final String PREFS = "kiwamirror_engine";
     private static final String SELECTED = "selected_tag";
+    private static final String SELECTED_ENGINE = "selected_engine";
+    private static final String SELECTED_OFFICIAL = "selected_official_tag";
     private static final String API = "https://api.github.com/repos/leaenojqdo/KiwaMirror/releases?per_page=10";
     private static final String OFFICIAL_API = "https://api.github.com/repos/Genymobile/scrcpy/releases?per_page=12";
     private static final long MAX_OFFICIAL_BYTES = 10L * 1024L * 1024L;
@@ -45,8 +47,43 @@ public final class EngineManager {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SELECTED, "");
     }
 
+    public static String selectedOfficialTag(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SELECTED_OFFICIAL, "");
+    }
+
+    public static boolean isOfficialSelected(Context c) {
+        if (!"genymobile".equals(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(SELECTED_ENGINE, ""))) return false;
+        String tag = selectedOfficialTag(c);
+        return !TextUtils.isEmpty(tag) && getOfficialServerJar(c, tag) != null;
+    }
+
+    public static void selectOfficial(Context c, String tag) {
+        if (getOfficialServerJar(c, tag) == null) {
+            throw new IllegalStateException("Genymobile server is not installed or failed verification");
+        }
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(SELECTED_ENGINE, "genymobile")
+                .putString(SELECTED_OFFICIAL, tag)
+                .remove(SELECTED)
+                .apply();
+    }
+
+    public static void selectKiwaMirror(Context c, String tag) {
+        if (!isInstalled(c, tag)) throw new IllegalStateException("KiwaMirror engine is not verified");
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(SELECTED_ENGINE, "kiwamirror")
+                .putString(SELECTED, tag)
+                .remove(SELECTED_OFFICIAL)
+                .apply();
+    }
+
     public static void selectBundled(Context c) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(SELECTED).apply();
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(SELECTED_ENGINE, "bundled")
+                .remove(SELECTED)
+                .remove(SELECTED_OFFICIAL)
+                .apply();
     }
 
     public static File getSelectedServerJar(Context c) {
@@ -271,7 +308,9 @@ public final class EngineManager {
         File existing = verifiedInstalled(jar, metadataFile);
         if (existing != null) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putString(SELECTED, release.tag).apply();
+                    .putString(SELECTED_ENGINE, "kiwamirror")
+                    .putString(SELECTED, release.tag)
+                    .remove(SELECTED_OFFICIAL).apply();
             return existing;
         }
 
@@ -325,7 +364,9 @@ public final class EngineManager {
             throw new IOException("Cannot save engine metadata.");
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(SELECTED, release.tag).apply();
+                .putString(SELECTED_ENGINE, "kiwamirror")
+                .putString(SELECTED, release.tag)
+                .remove(SELECTED_OFFICIAL).apply();
         return jar;
     }
 

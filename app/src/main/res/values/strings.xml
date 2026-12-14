@@ -176,8 +176,15 @@
     <string name="nav_home">Home</string>
     <string name="nav_devices">Devices</string>
     <string name="nav_settings">Settings</string>
+    <string name="network_adb_connection_failed">Could not connect to the device through ADB.</string>
     <string name="settings_title">General settings</string>
     <string name="settings_subtitle">KiwaMirror preferences</string>
+    <string name="settings_section_stream">STREAM DEFAULTS</string>
+    <string name="settings_default_resolution">Default resolution</string>
+    <string name="settings_default_bitrate">Video bitrate</string>
+    <string name="settings_default_codec">Video codec</string>
+    <string name="settings_default_fps">Frame rate limit</string>
+    <string name="settings_default_delay">Audio latency tolerance</string>
     <string name="settings_section_connection">CONNECTION</string>
     <string name="settings_default_audio">Enable audio by default</string>
     <string name="settings_default_audio_desc">Use audio forwarding for new connections unless a device profile overrides it.</string>
@@ -230,10 +237,13 @@
     <string name="engine_official_loading">Checking the latest official Genymobile release…</string>
     <string name="engine_official_latest">Latest official release: %1$s · reference only</string>
     <string name="engine_official_unavailable">Official release information is temporarily unavailable.</string>
-    <string name="engine_official_staging_note">Official server files are downloaded from Genymobile and SHA-256 verified. They are staged only; the matching client protocol adapter is still required before activation.</string>
+    <string name="engine_official_staging_note">Official Genymobile releases are downloaded from GitHub and verified with SHA-256 before they can be activated. KiwaMirror keeps the bundled engine available as a fallback.</string>
     <string name="engine_official_empty">No verified official server packages found.</string>
-    <string name="engine_official_staged">Verified and staged · %1$d KB · not active</string>
+    <string name="engine_official_staged">Verified and installed · %1$d KB</string>
     <string name="engine_official_available">Official Android server · %1$d KB · SHA-256 will be verified</string>
     <string name="engine_official_download">Download and verify</string>
     <string name="engine_official_verified">Official server downloaded and SHA-256 verified.</string>
+    <string name="engine_official_activate">Activate this version</string>
+    <string name="engine_official_selected">Genymobile engine activated.</string>
+    <string name="engine_official_active_desc">This verified Genymobile release is the active engine. The bundled KiwaMirror engine remains available for rollback.</string>
 </resources>

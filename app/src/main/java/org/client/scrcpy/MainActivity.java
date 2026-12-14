@@ -159,8 +159,10 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                 scrcpy.start(surface, Scrcpy.LOCAL_IP + ":" + Scrcpy.LOCAL_FORWART_PORT,
                         screenHeight, screenWidth, delayControl,
                         PreUtils.get(MainActivity.this, Constant.AUDIO_FORWARD, true),
-                        videoCodec);
+                        videoCodec, serverAdr, videoBitrate, videoFrameRate);
                 ThreadUtils.workPost(() -> {
+                    long connectionTimeout = EngineManager.isOfficialSelected(MainActivity.this)
+                            ? 30000L : SendCommands.WAIT_TIME;
                     boolean success = AdbHelper.executeWithTimeout(() -> {
                         while (!scrcpy.check_socket_connection()) {
                             try {
@@ -169,7 +171,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                                 break;
                             }
                         }
-                    }, SendCommands.WAIT_TIME, TimeUnit.MILLISECONDS);
+                    }, connectionTimeout, TimeUnit.MILLISECONDS);
                     ThreadUtils.post(() -> {
                         Progress.closeDialog();
                         if (!success) {
@@ -1390,6 +1392,38 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             String serverHost = serverInfo[0];
             int serverPort = Integer.parseInt(serverInfo[1]);
             int localForwardPort = Scrcpy.LOCAL_FORWART_PORT;
+            this.serverAdr = serverAdr;
+
+            if (EngineManager.isOfficialSelected(this)) {
+                Progress.showDialog(MainActivity.this, getString(R.string.please_wait));
+                ThreadUtils.workPost(() -> {
+                    if (autoResolutionEnabled) {
+                        ResolutionHelper.AutoResolution autoResolution =
+                                ResolutionHelper.computeAuto(context, serverAdr);
+                        screenWidth = autoResolution.displayWidth;
+                        screenHeight = autoResolution.displayHeight;
+                        resolutionLimitSource = autoResolution.limitSource;
+                        ThreadUtils.post(() -> updateResolutionInfoText(
+                                formatResolutionMessage(autoResolution, false)));
+                    }
+                    AdbHelper.adbCmd(App.mContext, "connect", serverHost + ":" + serverPort);
+                    boolean online = AdbHelper.isDeviceOnline(App.mContext, serverHost, serverPort);
+                    ThreadUtils.post(() -> {
+                        Progress.closeDialog();
+                        if (!online) {
+                            Toast.makeText(context, R.string.network_adb_connection_failed,
+                                    Toast.LENGTH_LONG).show();
+                            startStatusMonitor();
+                            connectExitExt();
+                            return;
+                        }
+                        SessionLog.i("Starting Genymobile engine " + EngineManager.selectedOfficialTag(this)
+                                + " device=" + serverHost + ":" + serverPort);
+                        start_screen_copy_magic();
+                    });
+                });
+                return;
+            }
 
             Progress.showDialog(MainActivity.this, getString(R.string.please_wait));
             ThreadUtils.workPost(() -> {
