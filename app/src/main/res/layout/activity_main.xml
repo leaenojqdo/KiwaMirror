@@ -38,7 +38,7 @@
         android:layout_height="match_parent"
         android:layout_gravity="top"
         android:layout_marginTop="80dp"
-        android:layout_marginBottom="76dp">
+        android:layout_marginBottom="84dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -141,6 +141,39 @@
 
 
             </LinearLayout>
+            <Button
+                android:id="@+id/button_start"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:layout_marginLeft="10dp"
+                android:layout_marginTop="10dp"
+                android:layout_marginRight="10dp"
+                android:background="@drawable/button_primary_selector"
+                android:text="@string/action_start"
+                android:textColor="@color/white"
+                android:textSize="16sp" />
+            <Button
+                android:id="@+id/button_wireless_qr"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:layout_marginLeft="10dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginRight="10dp"
+                android:background="@drawable/button_secondary_selector"
+                android:text="@string/action_pair_qr"
+                android:textColor="@color/white"
+                android:textSize="15sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="14dp"
+                android:layout_marginTop="18dp"
+                android:layout_marginRight="14dp"
+                android:text="@string/section_stream_quality"
+                android:textColor="@color/accent"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
 
 
             <LinearLayout
@@ -250,6 +283,31 @@
                     tools:ignore="DuplicateSpeakableTextCheck" />
 
             </LinearLayout>
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="14dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginRight="14dp"
+                android:text="@string/section_audio"
+                android:textColor="@color/accent"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <Switch
+                    android:id="@+id/switch_audio_enable"
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:layout_marginLeft="10dp"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginRight="10dp"
+                    android:background="@drawable/panel_background"
+                    android:gravity="center_vertical"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp"
+                    android:text="@string/switch_audio"
+                    android:textColor="@color/white"
+                    android:textSize="15sp" />
+
 
             <!-- 更多设置 展开/折叠 按钮 -->
             <TextView
@@ -411,59 +469,15 @@
                     android:textColor="@color/white"
                     android:textSize="15sp" />
 
-                <Switch
-                    android:id="@+id/switch_audio_enable"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp"
-                    android:layout_marginLeft="10dp"
-                    android:layout_marginTop="10dp"
-                    android:layout_marginRight="10dp"
-                    android:background="@drawable/panel_background"
-                    android:gravity="center_vertical"
-                    android:paddingLeft="10dp"
-                    android:paddingRight="10dp"
-                    android:text="@string/switch_audio"
-                    android:textColor="@color/white"
-                    android:textSize="15sp" />
+                
 
             </LinearLayout>
 
-            <Button
-                android:id="@+id/button_start"
-                android:layout_width="match_parent"
-                android:layout_height="60dp"
-                android:layout_marginLeft="10dp"
-                android:layout_marginTop="10dp"
-                android:layout_marginRight="10dp"
-                android:background="@drawable/button_primary_selector"
-                android:text="@string/action_start"
-                android:textColor="@color/white"
-                android:textSize="16sp" />
+            
 
-            <Button
-                android:id="@+id/button_devices"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginLeft="10dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginRight="10dp"
-                android:background="@drawable/button_secondary_selector"
-                android:text="@string/devices_open"
-                android:textColor="@color/white"
-                android:textSize="15sp" android:visibility="gone"
-                />
+            
 
-            <Button
-                android:id="@+id/button_wireless_qr"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:layout_marginLeft="10dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginRight="10dp"
-                android:background="@drawable/button_secondary_selector"
-                android:text="@string/action_pair_qr"
-                android:textColor="@color/white"
-                android:textSize="15sp" />
+            
 
             <LinearLayout
                 android:id="@+id/layout_diagnostics"
@@ -584,7 +598,7 @@
         android:paddingTop="6dp"
         android:paddingRight="12dp"
         android:paddingBottom="6dp">
-        <LinearLayout android:id="@+id/nav_home" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:clickable="true" android:focusable="true" android:gravity="center" android:orientation="vertical">
+        <LinearLayout android:id="@+id/nav_home" android:background="@drawable/nav_item_selected" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:clickable="true" android:focusable="true" android:gravity="center" android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⌂" android:textColor="@color/accent" android:textSize="25sp" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/nav_home" android:textColor="@color/accent" android:textSize="11sp" />
         </LinearLayout>

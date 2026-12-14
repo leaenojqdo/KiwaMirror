@@ -30,6 +30,11 @@ on:
 permissions:
   contents: write  # 普通构建只需读权限，发布 Release 需要写权限
 
+# Keep only the newest build for this branch; avoid parallel NDK builds on every commit.
+concurrency:
+  group: kiwamirror-android-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   MIN_COMMIT_LENGTH: ${{ inputs.min_commit_length || '15' }}
 

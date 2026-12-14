@@ -190,4 +190,6 @@
     <string name="settings_devices">Saved devices</string>
     <string name="settings_devices_desc">Manage saved phones, profiles and connection shortcuts.</string>
     <string name="settings_section_about">ABOUT</string>
+    <string name="section_stream_quality">VIDEO QUALITY</string>
+    <string name="section_audio">AUDIO</string>
 </resources>
