@@ -226,22 +226,14 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         mirrorExitInProgress = true;
         timestamp = 0;
         resumeScrcpy = false;
-        // 先停止 Scrcpy 服务（停止视频流），再关闭 usbAdb。
-        // 若先关 USB 连接，readerThread 可能正阻塞在 bulkTransfer 上，
-        // 强制中断传输会导致设备被重新枚举（deviceId 变化），授权丢失，
-        // 下次启动连接时就会重新弹 USB 授权请求。
-        if (scrcpy != null) {
-            scrcpy.StopService();
-        } else {
-            // Also stop a session whose binder has not arrived yet, or which was
-            // left alive while this Activity was recreated from the notification.
-            stopService(new Intent(this, Scrcpy.class));
-        }
+        // Detach the UI immediately. Service shutdown, decoder release and USB
+        // transport teardown can block, so none of them may run on the main thread.
+        final Scrcpy activeScrcpy = scrcpy;
+        final UsbAdb activeUsbAdb = usbAdb;
+        scrcpy = null;
+        usbAdb = null;
         MirrorSessionNotification.cancel(this);
-        if (usbAdb != null) {
-            usbAdb.close();
-            usbAdb = null;
-        }
+
         if (serviceBinding || serviceBound) {
             try {
                 unbindService(serviceConnection);
@@ -250,23 +242,40 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             }
         }
         serviceBinding = false;
+        serviceBound = false;
+
         if (surfaceView != null && surfaceCallback != null) {
             surfaceView.getHolder().removeCallback(surfaceCallback);
-            surfaceView = null;
         }
+        surfaceView = null;
         surfaceCallback = null;
-        if (surface != null) {
-            surface = null;
-        }
-        serviceBound = false;
-        scrcpy_main();
+        surface = null;
 
-        if (scrcpy != null) {
-            scrcpy = null;
-        }
-        // 退出连接，需要处理额外的事件
+        // Return to the app before releasing MediaCodec / sockets / USB bulk I/O.
+        scrcpy_main();
         connectExitExt(userDisconnect);
-        mirrorExitInProgress = false;
+
+        Thread shutdownThread = new Thread(() -> {
+            try {
+                if (activeScrcpy != null) {
+                    activeScrcpy.StopService();
+                } else {
+                    stopService(new Intent(MainActivity.this, Scrcpy.class));
+                }
+            } catch (Exception e) {
+                Log.w("Scrcpy", "Background service shutdown failed", e);
+            } finally {
+                if (activeUsbAdb != null) {
+                    try {
+                        activeUsbAdb.close();
+                    } catch (Exception e) {
+                        Log.w("Scrcpy", "Background USB close failed", e);
+                    }
+                }
+                mirrorExitInProgress = false;
+            }
+        }, "KiwaMirror-session-shutdown");
+        shutdownThread.start();
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
@@ -1910,15 +1919,20 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         // 移除 adb server 中的端口转发（WiFi 连接创建的 tcp:7008 → tcp:7007），
         // 否则该 forward 会持续占用 7008 端口，之后用 USB 连接会报
         // "bind failed: address already in use"
-        try {
-            // Remove only this device's scrcpy forward. A global --remove-all can
-            // fail when several devices are registered and can disrupt other sessions.
-            if (!TextUtils.isEmpty(serverAdr) && !UsbShellCompat.isUsbSelection(serverAdr)) {
-                AdbHelper.adbCmd(App.mContext, "-s", serverAdr,
-                        "forward", "--remove", "tcp:" + Scrcpy.LOCAL_FORWART_PORT);
+        final String addressToClean = serverAdr;
+        ThreadUtils.workPost(() -> {
+            try {
+                // ADB forward removal may wait on the ADB transport; keep it off
+                // the UI thread and remove only this device's forwarding rule.
+                if (!TextUtils.isEmpty(addressToClean)
+                        && !UsbShellCompat.isUsbSelection(addressToClean)) {
+                    AdbHelper.adbCmd(App.mContext, "-s", addressToClean,
+                            "forward", "--remove", "tcp:" + Scrcpy.LOCAL_FORWART_PORT);
+                }
+            } catch (Exception e) {
+                Log.w("Scrcpy", "Could not remove ADB forward during disconnect", e);
             }
-        } catch (Exception ignored) {
-        }
+        });
         if (headlessMode && !resumeScrcpy && !result_of_Rotation) {
             if (!userDisconnect) {
                 Dialog.displayDialog(this, getString(R.string.connect_faild),

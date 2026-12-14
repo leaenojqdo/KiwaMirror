@@ -239,36 +239,49 @@ public class Scrcpy extends Service {
         }
     }
 
+    private final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
+
     public void StopService() {
-        GenymobileSession official = genymobileSession;
-        if (official != null) {
-            genymobileSession = null;
-            official.stop();
-            socket_status = false;
+        if (!shutdownStarted.compareAndSet(false, true)) return;
+        Thread shutdownThread = new Thread(() -> {
             LetServceRunning.set(false);
-            stopSelf();
-            return;
-        }
-        DataOutputStream activeOutput = socketOutputStream;
-        if (activeOutput != null) {
-            try {
-                synchronized (activeOutput) {
-                    activeOutput.write(CommandPacket.toArray(MediaPacket.Type.COMMAND,
-                            CommandPacket.CmdType.SERVER_SHUTDOWN, new byte[0]));
-                    activeOutput.flush();
+            GenymobileSession official = genymobileSession;
+            genymobileSession = null;
+            if (official != null) {
+                try {
+                    official.stop();
+                } catch (Exception e) {
+                    Log.w("Scrcpy", "Could not stop official session cleanly", e);
                 }
-            } catch (IOException e) {
-                Log.w("Scrcpy", "Could not send server shutdown command", e);
             }
-        }
-        LetServceRunning.set(false);
-        if (videoDecoder != null) {
-            videoDecoder.stop();
-        }
-        if (audioDecoder != null) {
-            audioDecoder.stop();
-        }
-        stopSelf();
+
+            DataOutputStream activeOutput = socketOutputStream;
+            if (activeOutput != null) {
+                try {
+                    synchronized (activeOutput) {
+                        activeOutput.write(CommandPacket.toArray(MediaPacket.Type.COMMAND,
+                                CommandPacket.CmdType.SERVER_SHUTDOWN, new byte[0]));
+                        activeOutput.flush();
+                    }
+                } catch (IOException e) {
+                    Log.w("Scrcpy", "Could not send server shutdown command", e);
+                }
+            }
+            closeQuietly(socketInputStream);
+            closeQuietly(socketOutputStream);
+            socketInputStream = null;
+            socketOutputStream = null;
+            if (videoDecoder != null) {
+                videoDecoder.stop();
+                videoDecoder = null;
+            }
+            if (audioDecoder != null) {
+                audioDecoder.stop();
+                audioDecoder = null;
+            }
+            stopSelf();
+        }, "KiwaMirror-engine-shutdown");
+        shutdownThread.start();
     }
 
 
@@ -722,18 +735,29 @@ public class Scrcpy extends Service {
 
     @Override
     public void onDestroy() {
-        // The service may outlive its Activity. Release the active engine and
-        // media resources as a final safety net after interrupted UI shutdown.
-        LetServceRunning.set(false);
-        GenymobileSession official = genymobileSession;
-        genymobileSession = null;
-        if (official != null) official.stop();
-        closeQuietly(socketInputStream);
-        closeQuietly(socketOutputStream);
-        socketInputStream = null;
-        socketOutputStream = null;
-        if (videoDecoder != null) videoDecoder.stop();
-        if (audioDecoder != null) audioDecoder.stop();
+        // Never release MediaCodec or join engine threads from Android's main
+        // lifecycle thread. StopService normally owns cleanup; this is the
+        // fallback for system-driven service destruction.
+        if (shutdownStarted.compareAndSet(false, true)) {
+            Thread cleanup = new Thread(() -> {
+                LetServceRunning.set(false);
+                GenymobileSession official = genymobileSession;
+                genymobileSession = null;
+                if (official != null) {
+                    try { official.stop(); }
+                    catch (Exception e) { Log.w("Scrcpy", "Session cleanup failed", e); }
+                }
+                closeQuietly(socketInputStream);
+                closeQuietly(socketOutputStream);
+                socketInputStream = null;
+                socketOutputStream = null;
+                if (videoDecoder != null) videoDecoder.stop();
+                if (audioDecoder != null) audioDecoder.stop();
+                videoDecoder = null;
+                audioDecoder = null;
+            }, "KiwaMirror-service-cleanup");
+            cleanup.start();
+        }
         super.onDestroy();
     }
 
