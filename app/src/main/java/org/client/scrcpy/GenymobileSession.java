@@ -146,6 +146,10 @@ public final class GenymobileSession {
             videoSocket = connectForwarded();
             if (audioEnabled) audioSocket = connectForwarded();
             controlSocket = connectForwarded();
+            // Unlike video/audio, the device-to-client control channel may stay
+            // silent for long periods. A read timeout would permanently kill
+            // clipboard/feedback handling after 30 seconds of inactivity.
+            controlSocket.setSoTimeout(0);
 
             DataInputStream videoInput = new DataInputStream(videoSocket.getInputStream());
             deviceName = GenymobileProtocol.readDeviceName(videoInput);

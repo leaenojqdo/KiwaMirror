@@ -292,6 +292,12 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             if (scrollView != null) {
                 scrollView.setVisibility(View.INVISIBLE);
             }
+            // The navigation dock is outside the scroll container, so hide it
+            // explicitly in remote/headless launches as well.
+            View navigationDock = findViewById(R.id.main_navigation_dock);
+            if (navigationDock != null) {
+                navigationDock.setVisibility(View.GONE);
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = this::handleBackPressed;
