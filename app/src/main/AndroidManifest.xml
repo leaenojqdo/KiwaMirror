@@ -23,7 +23,6 @@
         android:usesCleartextTraffic="true">
         <activity android:name=".SettingActivity" android:exported="false" />
         <activity android:name=".EngineManagerActivity" android:exported="false" />
-        <activity android:name=".EngineManagerActivity" android:exported="false" />
         <activity android:name=".DeviceSettingsActivity" android:exported="false" />
         <activity android:name=".DeviceManagerActivity" android:exported="false" />
         <activity android:name=".AdbShellActivity" android:exported="false" />

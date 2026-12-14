@@ -130,7 +130,7 @@ public class AudioEncoder {
                     lock.wait();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    return false;
+                    throw new IOException("Audio encoder interrupted", e);
                 }
             }
         }
@@ -154,8 +154,8 @@ public class AudioEncoder {
     }
 
     private void end(int status) {
-        runStatus = status;
         synchronized (lock) {
+            if (runStatus == 1) runStatus = status;
             lock.notifyAll();
         }
     }
@@ -183,7 +183,7 @@ public class AudioEncoder {
                 int r = capture.read(buffer, bufferInfo);
                 if (r <= 0) {
                     Ln.w("Could not read audio: " + r);
-                    end();
+                    end(r < 0 ? 3 : 2);
                     return;
                 }
                 mediaCodec.queueInputBuffer(index, bufferInfo.offset, bufferInfo.size, bufferInfo.presentationTimeUs, bufferInfo.flags);
@@ -237,7 +237,7 @@ public class AudioEncoder {
         @Override
         public void onError(MediaCodec codec, MediaCodec.CodecException e) {
             Ln.e("MediaCodec error", e);
-            end();
+            end(3);
         }
 
         @Override

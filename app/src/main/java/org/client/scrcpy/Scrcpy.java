@@ -358,8 +358,8 @@ public class Scrcpy extends Service {
 
                 Log.e("Scrcpy", "Connecting to " + LOCAL_IP + " success");
 
-                // Il server accetta una sola connessione: non chiudere il primo socket troppo presto.
-                // ADB forward può risultare "connected" prima che app_process sia in listen.
+                // Keep the first socket open long enough for the server handshake:
+                // ADB forward may report connected before app_process has finished listening.
                 if (firstConnect) {
                     firstConnect = false;
                     attempts = 8;
