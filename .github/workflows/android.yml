@@ -152,6 +152,19 @@ jobs:
         SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}
         SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEY_STORE_PASSWORD }}
 
+    - name: Verify APK versions before packaging
+      env:
+        VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        VERSION_CODE: ${{ steps.version.outputs.version_code }}
+      run: |
+        set -euo pipefail
+        DEBUG_APK="app/build/outputs/apk/scrcpy/debug/KiwaMirror-${VERSION_NAME}-r${VERSION_CODE}-debug.apk"
+        RELEASE_APK="app/build/outputs/apk/scrcpy/release/KiwaMirror-${VERSION_NAME}-r${VERSION_CODE}-release.apk"
+        test -s "$DEBUG_APK" || { echo "Expected Debug APK missing: $DEBUG_APK" >&2; find app/build/outputs/apk -type f -name '*.apk' -print; exit 1; }
+        test -s "$RELEASE_APK" || { echo "Expected Release APK missing: $RELEASE_APK" >&2; find app/build/outputs/apk -type f -name '*.apk' -print; exit 1; }
+        echo "Verified Debug APK: $DEBUG_APK"
+        echo "Verified Release APK: $RELEASE_APK"
+
     - name: Package versioned KiwaMirror server engine
       env:
         VERSION_NAME: ${{ steps.version.outputs.version_name }}
@@ -188,10 +201,13 @@ jobs:
 
     - name: Verify release APK signature
       shell: bash
+      env:
+        VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        VERSION_CODE: ${{ steps.version.outputs.version_code }}
       run: |
         set -euo pipefail
-        APK="$(find app/build/outputs/apk/scrcpy/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
-        test -n "$APK"
+        APK="app/build/outputs/apk/scrcpy/release/KiwaMirror-${VERSION_NAME}-r${VERSION_CODE}-release.apk"
+        test -s "$APK"
         SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
         test -n "$SDK_ROOT"
         APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
@@ -202,8 +218,7 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: KiwaMirror-signed-release
-        path: |
-          app/build/outputs/apk/scrcpy/release/*.apk
+        path: app/build/outputs/apk/scrcpy/release/KiwaMirror-${{ steps.version.outputs.version_name }}-r${{ steps.version.outputs.version_code }}-release.apk
         retention-days: 90  # Sets the artifact retention period to 90 days.
 
     - name: Generate release notes
