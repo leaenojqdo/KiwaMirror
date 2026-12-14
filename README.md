@@ -9,7 +9,7 @@
 ## Download
 
 - [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/apk/org.client.scrcpy)
-- [GitHub APK: scrcpy-release.apk](https://github.com/zwc456baby/ScrcpyForAndroid/releases)
+- [GitHub APK: KiwaMirror-signed-release](https://github.com/leaenojqdo/KiwaMirror/releases)
 
 ## Screenshot
 
@@ -19,7 +19,7 @@
 
 ### Wireless debugging QR pairing (Android 11+)
 
-- Open Scrcpy for Android on the phone that will control the other device and tap **Pair with QR code**.
+- Open KiwaMirror on the phone that will control the other device and tap **Pair with QR code**.
 - On the device to be mirrored, enable **Developer options → Wireless debugging**.
 - Choose **Pair device with QR code** on that device and scan the QR displayed by this app.
 - Keep both phones on the same local Wi-Fi network and leave the QR dialog open until pairing and connection finish.
@@ -30,7 +30,7 @@
 
 - Make sure both devices are on same local network.
 - Enable **ADB-connect/ADB-wireless/ADB over network** on the device to be mirrored. 
-- Open scrcpy-android app and enter ip address of device to be mirrored.
+- Open KiwaMirror and enter the IP address of device to be mirrored.
 - Select display parameters and bitrate from drop-down menu(1280x720 and 2Mbps works best).
 - Set **Navbar** switch if the device to be mirrored has only hardware navigation buttons.
 - Hit **start** button.
