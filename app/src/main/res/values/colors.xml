@@ -11,4 +11,13 @@
     <color name="btn_color_nomal">#323540</color>
 
     <color name="theme_color">#1D2228</color>
+    <color name="screen_background">#0B1118</color>
+    <color name="header_background">#111C29</color>
+    <color name="surface_card">#172432</color>
+    <color name="surface_border">#293B4E</color>
+    <color name="surface_button">#203246</color>
+    <color name="surface_button_pressed">#294158</color>
+    <color name="accent">#49B9F5</color>
+    <color name="accent_pressed">#278FD0</color>
+    <color name="text_secondary">#A9BACB</color>
 </resources>
