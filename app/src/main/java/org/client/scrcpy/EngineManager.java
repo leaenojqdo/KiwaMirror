@@ -13,10 +13,10 @@ import java.util.Locale;
 
 /** Installs only KiwaMirror server packages built for the matching wire protocol. */
 public final class EngineManager {
-    public static final int PROTOCOL = 1;
+    public static final int PROTOCOL = BuildConfig.KIWA_ENGINE_PROTOCOL;
     private static final String PREFS = "kiwamirror_engine";
     private static final String SELECTED = "selected_tag";
-    private static final String API = "https://api.github.com/repos/leaenojqdo/KiwaMirror/releases?per_page=20";
+    private static final String API = "https://api.github.com/repos/leaenojqdo/KiwaMirror/releases?per_page=10";
     private static final String OFFICIAL_API = "https://api.github.com/repos/Genymobile/scrcpy/releases?per_page=12";
     private static final long MAX_OFFICIAL_BYTES = 10L * 1024L * 1024L;
     private static final long MAX_BYTES = 32L * 1024L * 1024L;
@@ -233,9 +233,18 @@ public final class EngineManager {
                 }
                 if (!TextUtils.isEmpty(jarUrl) && !TextUtils.isEmpty(checksumUrl)
                         && !TextUtils.isEmpty(metadataUrl) && size>0 && size<=MAX_BYTES) {
-                    result.add(new Release(r.optString("tag_name"),
-                            r.optString("name", r.optString("tag_name")), assetName,
-                            jarUrl, checksumUrl, metadataUrl, size));
+                    try {
+                        JSONObject metadata = new JSONObject(readUrl(metadataUrl));
+                        if (metadata.optInt("protocol", -1) == PROTOCOL
+                                && assetName.equals(metadata.optString("asset", ""))
+                                && metadata.optInt("appVersionCode", 0) > 0) {
+                            result.add(new Release(r.optString("tag_name"),
+                                    r.optString("name", r.optString("tag_name")), assetName,
+                                    jarUrl, checksumUrl, metadataUrl, size));
+                        }
+                    } catch (Exception ignored) {
+                        // Incomplete or incompatible packages are never selectable.
+                    }
                 }
             }
             return result;

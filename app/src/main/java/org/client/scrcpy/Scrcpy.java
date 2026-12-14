@@ -368,7 +368,7 @@ public class Scrcpy extends Service {
                 socket.setSoTimeout(15000);
                 byte[] buf = new byte[16];
                 dataInputStream.readFully(buf, 0, buf.length);
-                socket.setSoTimeout(10000);
+                socket.setSoTimeout(30000); // tolerate long idle/static frames without false reconnects.
                 int[] handshake = new int[4];
                 for (int i = 0; i < handshake.length; i++) {
                     handshake[i] = (((int) (buf[i * 4]) << 24) & 0xFF000000) |

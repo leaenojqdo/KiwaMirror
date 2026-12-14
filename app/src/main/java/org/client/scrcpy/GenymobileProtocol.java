@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 /** Wire primitives for the pinned Genymobile scrcpy v5.1 server protocol. */
 public final class GenymobileProtocol {
     public static final int VIDEO_H264 = 0x68323634;
+    public static final int VIDEO_H265 = 0x68323635;
     public static final int AUDIO_AAC = 0x00616163;
     public static final long PACKET_FLAG_SESSION = 1L << 63;
     public static final long PACKET_FLAG_CONFIG = 1L << 62;
@@ -47,17 +48,35 @@ public final class GenymobileProtocol {
         return new VideoSessionMeta(width, height, (flags & 1) != 0);
     }
 
+    public static VideoPacketData readVideoPacket(DataInputStream input) throws IOException {
+        long header = input.readLong();
+        if ((header & PACKET_FLAG_SESSION) != 0) {
+            int flags = (int) (header >>> 32);
+            int width = (int) header;
+            int height = input.readInt();
+            if (width <= 0 || height <= 0 || width > 16384 || height > 16384) {
+                throw new IOException("Invalid Genymobile video resolution: " + width + "x" + height);
+            }
+            return new VideoPacketData(new VideoSessionMeta(width, height, (flags & 1) != 0), null);
+        }
+        return new VideoPacketData(null, readFramePayload(input, header));
+    }
+
     public static Frame readFrame(DataInputStream input) throws IOException {
-        long ptsAndFlags = input.readLong();
-        if ((ptsAndFlags & PACKET_FLAG_SESSION) != 0) {
+        long header = input.readLong();
+        if ((header & PACKET_FLAG_SESSION) != 0) {
             throw new IOException("Unexpected session metadata in media frame stream");
         }
+        return readFramePayload(input, header);
+    }
+
+    private static Frame readFramePayload(DataInputStream input, long ptsAndFlags) throws IOException {
         int size = input.readInt();
-        if (size < 0 || size > MAX_FRAME_SIZE) {
+        if (size <= 0 || size > MAX_FRAME_SIZE) {
             throw new IOException("Invalid Genymobile frame size: " + size);
         }
         byte[] data = new byte[size];
-        if (size > 0) input.readFully(data);
+        input.readFully(data);
         return new Frame(ptsAndFlags & PTS_MASK, data,
                 (ptsAndFlags & PACKET_FLAG_CONFIG) != 0,
                 (ptsAndFlags & PACKET_FLAG_KEY_FRAME) != 0);
@@ -108,6 +127,16 @@ public final class GenymobileProtocol {
             this.height = height;
             this.clientResize = clientResize;
         }
+    }
+
+    public static final class VideoPacketData {
+        public final VideoSessionMeta sessionMeta;
+        public final Frame frame;
+        VideoPacketData(VideoSessionMeta sessionMeta, Frame frame) {
+            this.sessionMeta = sessionMeta;
+            this.frame = frame;
+        }
+        public boolean isSessionMeta() { return sessionMeta != null; }
     }
 
     public static final class Frame {

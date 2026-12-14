@@ -2,6 +2,7 @@ package org.client.scrcpy;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -55,6 +56,28 @@ public class GenymobileProtocolTest {
         assertFalse(frame.codecConfig);
         assertTrue(frame.keyFrame);
         assertEquals(123456L, frame.pts);
+    }
+
+    @Test
+    public void readsSessionMetadataInsideVideoStreamWithoutTreatingItAsAFrame() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream output = new DataOutputStream(bytes);
+        output.writeLong(GenymobileProtocol.PACKET_FLAG_SESSION | 1080L);
+        output.writeInt(2400);
+        output.writeLong(GenymobileProtocol.PACKET_FLAG_CONFIG);
+        output.writeInt(3);
+        output.write(new byte[] {1, 2, 3});
+
+        DataInputStream input = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+        GenymobileProtocol.VideoPacketData session = GenymobileProtocol.readVideoPacket(input);
+        assertTrue(session.isSessionMeta());
+        assertEquals(1080, session.sessionMeta.width);
+        assertEquals(2400, session.sessionMeta.height);
+        GenymobileProtocol.VideoPacketData frame = GenymobileProtocol.readVideoPacket(input);
+        assertFalse(frame.isSessionMeta());
+        assertNotNull(frame.frame);
+        assertTrue(frame.frame.codecConfig);
+        assertEquals(3, frame.frame.data.length);
     }
 
     @Test

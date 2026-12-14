@@ -1,6 +1,8 @@
 package org.client.scrcpy.decoder;
 
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.os.Build;
 import android.text.TextUtils;
@@ -33,6 +35,8 @@ public class VideoDecoder {
     private final AtomicBoolean awaitingKeyFrame = new AtomicBoolean(true);
     private volatile Worker worker;
     private volatile Config pendingConfig;
+    private volatile Config lastConfig;
+    private int recoveryAttempts;
     private volatile MediaCodec codec;
     private volatile boolean lowLatencyEnabled;
 
@@ -128,11 +132,12 @@ public class VideoDecoder {
 
     private void configureCodec(Config config) {
         releaseCodec();
+        lastConfig = config;
         String mime = config.mime;
         MediaFormat format = MediaFormat.createVideoFormat(mime, config.width, config.height);
-        if (config.csd0 != null) format.setByteBuffer("csd-0", config.csd0);
+        if (config.csd0 != null) format.setByteBuffer("csd-0", config.csd0.duplicate());
         if (config.csd1 != null && "video/avc".equals(mime)) {
-            format.setByteBuffer("csd-1", config.csd1);
+            format.setByteBuffer("csd-1", config.csd1.duplicate());
         }
 
         MediaCodec created = null;
@@ -164,11 +169,29 @@ public class VideoDecoder {
             } catch (Exception fallbackFailure) {
                 if (created != null) {
                     try { created.release(); } catch (Exception ignored) { }
+                    created = null;
                 }
-                configured.set(false);
-                Log.e(TAG, "Decoder configure failed for " + mime + " "
-                        + config.width + "x" + config.height, fallbackFailure);
-                return;
+                try {
+                    created = createSoftwareDecoder(mime);
+                    if (created == null) throw new IllegalStateException("No compatible software decoder found", fallbackFailure);
+                    MediaFormat softwareFormat = MediaFormat.createVideoFormat(mime, config.width, config.height);
+                    if (config.csd0 != null) softwareFormat.setByteBuffer("csd-0", config.csd0.duplicate());
+                    if (config.csd1 != null && "video/avc".equals(mime)) {
+                        softwareFormat.setByteBuffer("csd-1", config.csd1.duplicate());
+                    }
+                    created.configure(softwareFormat, config.surface, null, 0);
+                    created.start();
+                    lowLatencyEnabled = false;
+                    Log.w(TAG, "Hardware decoder unavailable; using software decoder " + created.getName());
+                } catch (Exception softwareFailure) {
+                    if (created != null) {
+                        try { created.release(); } catch (Exception ignored) { }
+                    }
+                    configured.set(false);
+                    Log.e(TAG, "Hardware and software decoder configuration failed for " + mime
+                            + " " + config.width + "x" + config.height, softwareFailure);
+                    throw new IllegalStateException("No decoder could configure " + mime, softwareFailure);
+                }
             }
         }
 
@@ -177,6 +200,27 @@ public class VideoDecoder {
         Log.i(TAG, "Decoder ready name=" + created.getName() + " mime=" + mime
                 + " size=" + config.width + "x" + config.height
                 + " lowLatency=" + lowLatencyEnabled);
+    }
+
+    private MediaCodec createSoftwareDecoder(String mime) throws java.io.IOException {
+        MediaCodecList list = new MediaCodecList(MediaCodecList.ALL_CODECS);
+        for (MediaCodecInfo info : list.getCodecInfos()) {
+            if (info.isEncoder()) continue;
+            boolean supportsMime = false;
+            for (String supported : info.getSupportedTypes()) {
+                if (mime.equalsIgnoreCase(supported)) {
+                    supportsMime = true;
+                    break;
+                }
+            }
+            if (!supportsMime) continue;
+            String name = info.getName();
+            boolean software = Build.VERSION.SDK_INT >= 29
+                    ? info.isSoftwareOnly()
+                    : name.startsWith("OMX.google.") || name.startsWith("c2.android.");
+            if (software) return MediaCodec.createByCodecName(name);
+        }
+        return null;
     }
 
     private void releaseCodec() {
@@ -243,17 +287,33 @@ public class VideoDecoder {
                     int outputIndex = active.dequeueOutputBuffer(info, OUTPUT_TIMEOUT_US);
                     if (outputIndex >= 0) {
                         active.releaseOutputBuffer(outputIndex, true);
+                        recoveryAttempts = 0;
                     }
                 } catch (InterruptedException e) {
                     if (!running) break;
-                } catch (IllegalStateException e) {
+                } catch (IllegalStateException | IllegalArgumentException e) {
                     configured.set(false);
-                    Log.e(TAG, "VideoDecoder worker stopped by codec state error", e);
-                    try { Thread.sleep(20); } catch (InterruptedException ignored) {
-                        if (!running) break;
+                    releaseCodec();
+                    frames.clear();
+                    awaitingKeyFrame.set(true);
+                    if (lastConfig != null && ++recoveryAttempts <= 3) {
+                        Log.w(TAG, "Recovering video decoder (attempt " + recoveryAttempts + "/3)", e);
+                        pendingConfig = lastConfig;
+                        try { Thread.sleep(250); } catch (InterruptedException ignored) {
+                            if (!running) break;
+                        }
+                    } else {
+                        Log.e(TAG, "Video decoder stopped after bounded recovery attempts", e);
+                        lastConfig = null;
+                        try { Thread.sleep(50); } catch (InterruptedException ignored) {
+                            if (!running) break;
+                        }
                     }
                 } catch (Exception e) {
                     Log.e(TAG, "VideoDecoder worker error", e);
+                    try { Thread.sleep(20); } catch (InterruptedException ignored) {
+                        if (!running) break;
+                    }
                 }
             }
             releaseCodec();
