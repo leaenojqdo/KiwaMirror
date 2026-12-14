@@ -84,7 +84,9 @@ public class AudioDecoder {
         private final ArrayBlockingQueue<EncodedFrame> inputQueue =
                 new ArrayBlockingQueue<>(INPUT_QUEUE_CAPACITY);
 
-        private volatile byte[] pendingConfig;\n        private volatile byte[] lastConfig;\n        private int configurationFailures;
+        private volatile byte[] pendingConfig;
+        private volatile byte[] lastConfig;
+        private int recoveryAttempts;
         private MediaCodec codec;
         private AudioTrack audioTrack;
 
@@ -99,6 +101,7 @@ public class AudioDecoder {
 
         void setConfig(byte[] data) {
             pendingConfig = Arrays.copyOf(data, data.length);
+            recoveryAttempts = 0;
             inputQueue.clear();
         }
 
