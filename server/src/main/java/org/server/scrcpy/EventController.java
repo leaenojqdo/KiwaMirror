@@ -148,6 +148,7 @@ public class EventController {
                 screenEncoder.asyncRequestKeyFrame();
                 break;
             case SERVER_SHUTDOWN:
+                screenEncoder.requestStop();
                 Server.requestShutdown();
                 connection.close();
                 break;
