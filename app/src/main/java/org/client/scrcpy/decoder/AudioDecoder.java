@@ -100,7 +100,6 @@ public class AudioDecoder {
         void setConfig(byte[] data) {
             pendingConfig = Arrays.copyOf(data, data.length);
             inputQueue.clear();
-            interrupt();
         }
 
         void enqueue(byte[] data, int offset, int size, long ptsUs, int flags) {
@@ -122,62 +121,34 @@ public class AudioDecoder {
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             try {
                 while (running.get()) {
-                    byte[] config = pendingConfig;
-                    if (config != null) {
-                        pendingConfig = null;
-                        configureCodec(config);
-                    }
+                    try {
+                        byte[] config = pendingConfig;
+                        if (config != null) {
+                            pendingConfig = null;
+                            configureCodec(config);
+                        }
 
-                    if (codec == null || audioTrack == null) {
-                        Thread.sleep(5);
-                        continue;
-                    }
+                        if (codec == null || audioTrack == null) {
+                            Thread.sleep(5);
+                            continue;
+                        }
 
-                    EncodedFrame frame = inputQueue.poll(2, TimeUnit.MILLISECONDS);
-                    if (frame != null) {
-                        queueInput(frame);
+                        EncodedFrame frame = inputQueue.poll(2, TimeUnit.MILLISECONDS);
+                        if (frame != null) {
+                            queueInput(frame);
+                        }
+                        drainOutput(info);
+                    } catch (InterruptedException e) {
+                        if (!running.get()) {
+                            break;
+                        }
+                    } catch (Exception e) {
+                        Log.e(TAG, "Audio decoder worker failed; resetting codec", e);
+                        releaseAudioPipeline();
                     }
-
-                    drainOutput(info);
-                }
-            } catch (InterruptedException e) {
-                if (running.get()) {
-                    // A new codec configuration was posted; process it on the next pass.
-                    Thread.interrupted();
-                    runAfterInterrupt(info);
-                }
-            } catch (Exception e) {
-                if (running.get()) {
-                    Log.e(TAG, "Audio decoder worker failed", e);
                 }
             } finally {
                 releaseAudioPipeline();
-            }
-        }
-
-        private void runAfterInterrupt(MediaCodec.BufferInfo info) {
-            // Keep the worker alive after configuration interrupts; the normal loop
-            // owns all codec calls and teardown.
-            while (running.get()) {
-                try {
-                    byte[] config = pendingConfig;
-                    if (config != null) {
-                        pendingConfig = null;
-                        configureCodec(config);
-                    }
-                    if (codec == null || audioTrack == null) {
-                        Thread.sleep(5);
-                        continue;
-                    }
-                    EncodedFrame frame = inputQueue.poll(2, TimeUnit.MILLISECONDS);
-                    if (frame != null) queueInput(frame);
-                    drainOutput(info);
-                } catch (InterruptedException ignored) {
-                    Thread.interrupted();
-                } catch (Exception e) {
-                    Log.e(TAG, "Audio decoder worker failed", e);
-                    break;
-                }
             }
         }
 
