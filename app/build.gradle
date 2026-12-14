@@ -63,17 +63,25 @@ android {
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            def releaseKeyStore = signingConfigs.release.storeFile
-            if (releaseKeyStore == null || !releaseKeyStore.isFile()) {
-                throw new GradleException("Release signing keystore not found: " + releaseKeyStore
-                        + ". Set SIGNING_STORE_FILE or provide app/scrcpy.jks.")
+            // Do not require a release keystore while Gradle evaluates the project
+            // for unit tests or debug builds. CI validates the keystore before the
+            // release task; local release builds still fail with a clear message.
+            def releaseRequested = gradle.startParameter.taskNames.any {
+                it.toLowerCase().contains('release')
             }
-            if (!signingConfigs.release.storePassword
-                    || !signingConfigs.release.keyAlias
-                    || !signingConfigs.release.keyPassword) {
-                throw new GradleException("Release signing is incomplete. Configure SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD.")
+            if (releaseRequested) {
+                def releaseKeyStore = signingConfigs.release.storeFile
+                if (releaseKeyStore == null || !releaseKeyStore.isFile()) {
+                    throw new GradleException("Release signing keystore not found: " + releaseKeyStore
+                            + ". Set SIGNING_STORE_FILE or provide app/scrcpy.jks.")
+                }
+                if (!signingConfigs.release.storePassword
+                        || !signingConfigs.release.keyAlias
+                        || !signingConfigs.release.keyPassword) {
+                    throw new GradleException("Release signing is incomplete. Configure SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD.")
+                }
+                signingConfig = signingConfigs.release
             }
-            signingConfig = signingConfigs.release
         }
     }
 
