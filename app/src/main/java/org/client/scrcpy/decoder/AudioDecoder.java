@@ -145,6 +145,15 @@ public class AudioDecoder {
                     } catch (Exception e) {
                         Log.e(TAG, "Audio decoder worker failed; resetting codec", e);
                         releaseAudioPipeline();
+                        if (lastConfig != null && ++recoveryAttempts <= 3) {
+                            pendingConfig = Arrays.copyOf(lastConfig, lastConfig.length);
+                            try { Thread.sleep(250); } catch (InterruptedException ignored) {
+                                if (!running.get()) break;
+                            }
+                        } else if (recoveryAttempts > 3) {
+                            Log.e(TAG, "Audio decoder disabled after repeated codec failures");
+                            lastConfig = null;
+                        }
                     }
                 }
             } finally {
@@ -154,6 +163,7 @@ public class AudioDecoder {
 
         private void configureCodec(byte[] csd0) throws IOException {
             releaseAudioPipeline();
+            lastConfig = Arrays.copyOf(csd0, csd0.length);
 
             MediaFormat format = MediaFormat.createAudioFormat(
                     MIMETYPE_AUDIO_AAC, SAMPLE_RATE, CHANNEL_COUNT);
@@ -239,8 +249,9 @@ public class AudioDecoder {
                     output.get(pcm);
                     int written = track.write(pcm, 0, pcm.length, AudioTrack.WRITE_BLOCKING);
                     if (written < 0) {
-                        Log.w(TAG, "AudioTrack write failed: " + written);
+                        throw new IllegalStateException("AudioTrack write failed: " + written);
                     }
+                    recoveryAttempts = 0;
                 }
             } finally {
                 active.releaseOutputBuffer(index, false);

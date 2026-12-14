@@ -80,6 +80,7 @@ public class AudioEncoder {
                 configure(codec, format);
 
                 try {
+                    runStatus = 1;
                     codec.start();
                     alive = waitEnd();
                     errorCount = 0;
@@ -122,8 +123,6 @@ public class AudioEncoder {
 
     @SuppressLint("NewApi")
     private boolean waitEnd() throws IOException {
-
-        runStatus = 1;
 
         synchronized (lock) {
             while (runStatus == 1) {
