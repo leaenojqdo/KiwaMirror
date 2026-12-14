@@ -360,31 +360,21 @@ public class Scrcpy extends Service {
 
                 // Il server accetta una sola connessione: non chiudere il primo socket troppo presto.
                 // ADB forward può risultare "connected" prima che app_process sia in listen.
-                int waitResolutionCount;
                 if (firstConnect) {
                     firstConnect = false;
                     attempts = 8;
-                    waitResolutionCount = 50; // 5s sul primo tentativo
-                } else {
-                    waitResolutionCount = 20; // 2s sui retry
                 }
                 dataInputStream = new DataInputStream(socket.getInputStream());
-                while (dataInputStream.available() <= 0 && waitResolutionCount > 0) {
-                    waitResolutionCount--;
-                    try {
-                        Thread.sleep(100);
-                    } catch (InterruptedException ignore) {
-                    }
-                }
-                if (dataInputStream.available() <= 0) {
-                    throw new IOException("can't read socket Resolution : " + attempts);
-                }
-
-
                 dataOutputStream = new DataOutputStream(socket.getOutputStream());
-                attempts = 8; // Keep a bounded reconnect budget after a successful handshake.
+                // SocketInputStream.available() is not a reliable readiness test: it may
+                // return zero while the peer is already sending the fixed-size handshake.
+                // Read the complete handshake with a bounded timeout instead of discarding
+                // a healthy first connection and making the server accept a second one.
+                socket.setSoTimeout(15000);
                 byte[] buf = new byte[16];
-                dataInputStream.readFully(buf, 0, 16);
+                dataInputStream.readFully(buf, 0, buf.length);
+                socket.setSoTimeout(10000);
+                attempts = 8; // Keep a bounded reconnect budget after a successful handshake.
                 int[] handshake = new int[4];
                 for (int i = 0; i < handshake.length; i++) {
                     handshake[i] = (((int) (buf[i * 4]) << 24) & 0xFF000000) |

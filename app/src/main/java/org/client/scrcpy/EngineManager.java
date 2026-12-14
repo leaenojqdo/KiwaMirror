@@ -20,7 +20,7 @@ public final class EngineManager {
     private static final long MAX_BYTES = 32L * 1024L * 1024L;
 
     public static final class Release {
-        public final String tag, title, serverUrl, checksumUrl, metadataUrl;
+        public final String tag, title, assetName, serverUrl, checksumUrl, metadataUrl;
         public final long size;
         Release(String tag, String title, String serverUrl, String checksumUrl, String metadataUrl, long size) {
             this.tag=tag; this.title=title; this.serverUrl=serverUrl; this.checksumUrl=checksumUrl;
@@ -43,7 +43,7 @@ public final class EngineManager {
         if(!jar.isFile() || !meta.isFile() || jar.length()==0) return null;
         try {
             JSONObject m=new JSONObject(readText(new FileInputStream(meta)));
-            return m.optInt("protocol",-1)==PROTOCOL && m.optLong("serverSize",-1)==jar.length() ? jar : null;
+            return m.optInt("protocol",-1)==PROTOCOL && m.optLong("serverSize",-1)==jar.length()\n                    && sha256(jar).equals(m.optString("verifiedSha256","")) ? jar : null;
         } catch(Exception e) { return null; }
     }
     public static boolean isInstalled(Context c,String tag) {
@@ -61,17 +61,17 @@ public final class EngineManager {
                 if(r==null || r.optBoolean("draft",true)) continue;
                 JSONArray assets=r.optJSONArray("assets");
                 if(assets==null) continue;
-                String jar=null, sum=null, meta=null; long size=0;
+                String jar=null, assetName=null, sum=null, meta=null; long size=0;
                 for(int j=0;j<assets.length();j++) {
                     JSONObject a=assets.optJSONObject(j); if(a==null) continue;
                     String name=a.optString("name",""), url=a.optString("browser_download_url","");
-                    if(name.startsWith("kiwamirror-server-") && name.endsWith(".jar")) { jar=url; size=a.optLong("size",0); }
+                    if(name.startsWith("kiwamirror-server-") && name.endsWith(".jar")) { jar=url; assetName=name; size=a.optLong("size",0); }
                     else if(name.endsWith(".jar.sha256")) sum=url;
                     else if(name.equals("kiwamirror-engine.json")) meta=url;
                 }
                 if(!TextUtils.isEmpty(jar) && !TextUtils.isEmpty(sum) && !TextUtils.isEmpty(meta)
                         && size>0 && size<=MAX_BYTES) {
-                    result.add(new Release(r.optString("tag_name"),r.optString("name",r.optString("tag_name")),jar,sum,meta,size));
+                    result.add(new Release(r.optString("tag_name"),r.optString("name",r.optString("tag_name")),assetName,jar,sum,meta,size));
                 }
             }
             return result;
@@ -80,7 +80,7 @@ public final class EngineManager {
 
     public static File downloadAndInstall(Context context,Release release) throws Exception {
         JSONObject meta=new JSONObject(readUrl(release.metadataUrl));
-        if(meta.optInt("protocol",-1)!=PROTOCOL) throw new IllegalStateException("Incompatible KiwaMirror protocol.");
+        if(meta.optInt("protocol",-1)!=PROTOCOL) throw new IllegalStateException("Incompatible KiwaMirror protocol.");\n        if(!release.assetName.equals(meta.optString("asset",""))) throw new IllegalStateException("Release metadata does not match its server asset.");
         if(meta.optInt("appVersionCode",0)<=0 || TextUtils.isEmpty(meta.optString("asset","")))
             throw new IllegalStateException("Invalid engine metadata.");
         String expected=readUrl(release.checksumUrl).trim().split("\\s+")[0].toLowerCase(Locale.US);

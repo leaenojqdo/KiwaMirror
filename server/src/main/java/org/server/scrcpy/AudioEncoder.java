@@ -94,9 +94,9 @@ public class AudioEncoder {
                     alive = true;
                 } finally {
                     Log.d("ScreenCapture", "帧处理 finally 退出了");
-                    codec.stop();
+                    try { codec.stop(); } catch (Exception ignored) { }
                     // destroyDisplay(display);
-                    codec.release();
+                    try { codec.release(); } catch (Exception ignored) { }
                 }
             } while (alive);
         } finally {
@@ -126,10 +126,13 @@ public class AudioEncoder {
         runStatus = 1;
 
         synchronized (lock) {
-            try {
-                lock.wait();
-            } catch (InterruptedException e) {
-                e.printStackTrace();
+            while (runStatus == 1) {
+                try {
+                    lock.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
             }
         }
 
@@ -154,7 +157,7 @@ public class AudioEncoder {
     private void end(int status) {
         runStatus = status;
         synchronized (lock) {
-            lock.notify();
+            lock.notifyAll();
         }
     }
 

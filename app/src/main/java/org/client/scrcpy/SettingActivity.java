@@ -13,188 +13,61 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-
 import org.client.scrcpy.utils.PreUtils;
 
-/** General application preferences, kept separate from per-device scrcpy profiles. */
+/** General application preferences, separate from per-device streaming profiles. */
 public class SettingActivity extends Activity {
-    private int dp(float value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        render();
-    }
-
-    private void render() {
-        getWindow().setStatusBarColor(Color.rgb(12, 20, 30));
-        getWindow().setNavigationBarColor(Color.rgb(12, 20, 30));
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(12, 20, 30));
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(18), dp(14), dp(18), dp(14));
-        TextView back = text("‹", 32, Color.WHITE);
-        back.setGravity(Gravity.CENTER);
-        back.setContentDescription(getString(R.string.close));
-        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        back.setOnClickListener(v -> finish());
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(dp(10), 0, 0, 0);
-        TextView title = text(getString(R.string.settings_title), 21, Color.WHITE);
-        title.setTypeface(null, Typeface.BOLD);
-        titles.addView(title);
-        titles.addView(text(getString(R.string.settings_subtitle), 12, Color.rgb(163, 184, 203)));
-        header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(header);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(8), dp(16), dp(24));
-
-        addSection(content, getString(R.string.settings_section_connection));
-        addSwitch(content, getString(R.string.settings_default_audio),
-                getString(R.string.settings_default_audio_desc), Constant.AUDIO_FORWARD, true,
-                (button, checked) -> PreUtils.put(this, Constant.AUDIO_FORWARD, checked));
-        addSwitch(content, getString(R.string.settings_keep_screen_on),
-                getString(R.string.settings_keep_screen_on_desc), "keep_screen_on", false,
-                (button, checked) -> {
-                    PreUtils.put(this, "keep_screen_on", checked);
-                    if (checked) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
+    private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
+    private GradientDrawable panel(){GradientDrawable d=new GradientDrawable();d.setColor(Color.rgb(23,36,50));d.setCornerRadius(dp(16));d.setStroke(dp(1),Color.rgb(43,63,82));return d;}
+    @Override protected void onCreate(Bundle state){super.onCreate(state);render();}
+    private void render(){
+        getWindow().setStatusBarColor(Color.rgb(12,20,30));getWindow().setNavigationBarColor(Color.rgb(12,20,30));
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.rgb(12,20,30));
+        LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(18),dp(14),dp(18),dp(10));
+        TextView back=text("‹",32,Color.WHITE);back.setGravity(Gravity.CENTER);back.setContentDescription(getString(R.string.close));
+        header.addView(back,new LinearLayout.LayoutParams(dp(42),dp(48)));back.setOnClickListener(v->finish());
+        LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);titles.setPadding(dp(10),0,0,0);
+        TextView title=text(getString(R.string.settings_title),22,Color.WHITE);title.setTypeface(null,Typeface.BOLD);titles.addView(title);
+        titles.addView(text("Connection, playback and application behavior",12,Color.rgb(163,184,203)));header.addView(titles);root.addView(header);
+        ScrollView scroll=new ScrollView(this);LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(4),dp(16),dp(20));
+        section(content,"CONNECTION");
+        addSwitch(content,getString(R.string.settings_default_audio),getString(R.string.settings_default_audio_desc),Constant.AUDIO_FORWARD,true,
+                (button,checked)->PreUtils.put(this,Constant.AUDIO_FORWARD,checked));
+        addSwitch(content,"Keep screen on","Prevent the display from sleeping while KiwaMirror is in the foreground.",
+                "keep_screen_on",false,(button,checked)->{
+                    PreUtils.put(this,"keep_screen_on",checked);
+                    if(checked)getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 });
-
-        addSection(content, getString(R.string.settings_section_engine));
-        addAction(content, getString(R.string.settings_engine_manager),
-                getString(R.string.settings_engine_manager_desc), v ->
-                        startActivity(new Intent(this, EngineManagerActivity.class)));
-
-        addSection(content, getString(R.string.settings_section_devices));
-        addAction(content, getString(R.string.settings_devices),
-                getString(R.string.settings_devices_desc), v ->
-                        startActivity(new Intent(this, DeviceManagerActivity.class)));
-
-        addSection(content, "ENGINE");
-        addAction(content, "Engine manager",
-                "Review compatible KiwaMirror server releases, verify downloads, switch versions or return to the built-in engine.",
-                v -> startActivity(new Intent(this, EngineManagerActivity.class)));
-        addSection(content, "DIAGNOSTICS");
-        addAction(content, "Connection logs",
-                "Export the latest session log from the home screen when diagnosing a connection.",
-                v -> {
-                    Intent intent = new Intent(this, MainActivity.class);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    startActivity(intent);
-                    finish();
-                });
-        addSection(content, getString(R.string.settings_section_about));
-        TextView version = text("KiwaMirror " + BuildConfig.VERSION_NAME + " · build " + BuildConfig.VERSION_CODE + " · Android 7.0+", 13, Color.rgb(163, 184, 203));
-        version.setPadding(dp(4), dp(8), dp(4), dp(16));
-        content.addView(version);
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(createBottomDock());
-        setContentView(root);
+        section(content,"DEVICES");
+        addAction(content,getString(R.string.settings_devices),"Manage saved phones, connection shortcuts and individual streaming profiles.",
+                v->startActivity(new Intent(this,DeviceManagerActivity.class)));
+        section(content,"ENGINE");
+        addAction(content,"Engine manager","Browse compatible KiwaMirror server packages, verify SHA-256, switch versions or roll back to the built-in engine.",
+                v->startActivity(new Intent(this,EngineManagerActivity.class)));
+        section(content,"DIAGNOSTICS");
+        addAction(content,"Connection diagnostics","The home screen contains session log export and ADB tools for troubleshooting.",
+                v->{Intent i=new Intent(this,MainActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);startActivity(i);finish();});
+        section(content,"ABOUT");
+        TextView version=text("KiwaMirror "+BuildConfig.VERSION_NAME+" · build "+BuildConfig.VERSION_CODE+" · Android 7.0+",12,Color.rgb(163,184,203));
+        version.setPadding(dp(4),dp(6),dp(4),dp(14));content.addView(version);
+        scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        NavigationDock.attach(this,root,"settings");setContentView(root);
     }
-
-    private View createBottomDock() {
-        LinearLayout dock = new LinearLayout(this);
-        dock.setGravity(Gravity.CENTER);
-        dock.setBackgroundColor(Color.rgb(17, 28, 39));
-        dock.setPadding(dp(8), dp(5), dp(8), dp(5));
-        addDockItem(dock, "⌂", getString(R.string.nav_home), false, MainActivity.class);
-        addDockItem(dock, "▣", getString(R.string.nav_devices), false, DeviceManagerActivity.class);
-        addDockItem(dock, "⚙", getString(R.string.nav_settings), true, SettingActivity.class);
-        return dock;
+    private void section(LinearLayout parent,String label){TextView t=text(label,12,Color.rgb(73,185,245));t.setTypeface(null,Typeface.BOLD);t.setPadding(dp(4),dp(18),dp(4),dp(8));parent.addView(t);}
+    private void addSwitch(LinearLayout parent,String title,String detail,String key,boolean fallback,CompoundButton.OnCheckedChangeListener listener){
+        LinearLayout card=new LinearLayout(this);card.setGravity(Gravity.CENTER_VERTICAL);card.setPadding(dp(16),dp(12),dp(12),dp(12));card.setBackground(panel());
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.addView(text(title,15,Color.WHITE));
+        TextView description=text(detail,12,Color.rgb(163,184,203));description.setPadding(0,dp(4),dp(8),0);copy.addView(description);
+        card.addView(copy,new LinearLayout.LayoutParams(0,-2,1));Switch control=new Switch(this);
+        control.setChecked(PreUtils.get(this,key,fallback));control.setOnCheckedChangeListener(listener);card.addView(control);
+        card.setOnClickListener(v->control.setChecked(!control.isChecked()));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);parent.addView(card,p);
     }
-
-    private void addDockItem(LinearLayout dock, String icon, String label,
-                             boolean selected, Class<?> target) {
-        LinearLayout item = new LinearLayout(this);
-        item.setGravity(Gravity.CENTER);
-        item.setOrientation(LinearLayout.VERTICAL);
-        int color = selected ? Color.rgb(73, 185, 245) : Color.rgb(163, 184, 203);
-        TextView glyph = text(icon, 22, color);
-        TextView caption = text(label, 11, color);
-        item.addView(glyph);
-        item.addView(caption);
-        item.setClickable(true);
-        item.setFocusable(true);
-        item.setOnClickListener(v -> {
-            if (selected) return;
-            Intent intent = new Intent(this, target);
-            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intent);
-        });
-        dock.addView(item, new LinearLayout.LayoutParams(0, dp(60), 1));
-    }
-
-    private TextView text(String value, int size, int color) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        return view;
-    }
-
-    private GradientDrawable cardBackground() {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(Color.rgb(23, 36, 50));
-        drawable.setCornerRadius(dp(16));
-        drawable.setStroke(dp(1), Color.rgb(41, 59, 78));
-        return drawable;
-    }
-
-    private void addSection(LinearLayout parent, String label) {
-        TextView heading = text(label, 13, Color.rgb(73, 185, 245));
-        heading.setTypeface(null, Typeface.BOLD);
-        heading.setPadding(dp(4), dp(18), dp(4), dp(8));
-        parent.addView(heading);
-    }
-
-    private void addSwitch(LinearLayout parent, String title, String description,
-                           String key, boolean defaultValue,
-                           CompoundButton.OnCheckedChangeListener listener) {
-        LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(12), dp(12), dp(12));
-        card.setBackground(cardBackground());
-        LinearLayout copy = new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        copy.addView(text(title, 15, Color.WHITE));
-        TextView detail = text(description, 12, Color.rgb(163, 184, 203));
-        detail.setPadding(0, dp(4), dp(8), 0);
-        copy.addView(detail);
-        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        Switch control = new Switch(this);
-        control.setChecked(PreUtils.get(this, key, defaultValue));
-        control.setOnCheckedChangeListener(listener);
-        card.addView(control);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(10);
-        parent.addView(card, params);
-        card.setOnClickListener(v -> control.setChecked(!control.isChecked()));
-    }
-
-    private void addAction(LinearLayout parent, String title, String description,
-                           View.OnClickListener listener) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(cardBackground());
-        card.addView(text(title, 15, Color.WHITE));
-        TextView detail = text(description, 12, Color.rgb(163, 184, 203));
-        detail.setPadding(0, dp(4), 0, 0);
-        card.addView(detail);
-        card.setOnClickListener(listener);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(10);
-        parent.addView(card, params);
+    private void addAction(LinearLayout parent,String title,String detail,View.OnClickListener listener){
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(16),dp(14),dp(16),dp(14));card.setBackground(panel());
+        TextView heading=text(title,15,Color.WHITE);heading.setTypeface(null,Typeface.BOLD);card.addView(heading);
+        TextView description=text(detail,12,Color.rgb(163,184,203));description.setPadding(0,dp(4),0,0);card.addView(description);
+        card.setClickable(true);card.setFocusable(true);card.setOnClickListener(listener);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(10);parent.addView(card,p);
     }
 }

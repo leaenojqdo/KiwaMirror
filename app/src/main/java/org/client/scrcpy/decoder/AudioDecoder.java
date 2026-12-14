@@ -84,7 +84,7 @@ public class AudioDecoder {
         private final ArrayBlockingQueue<EncodedFrame> inputQueue =
                 new ArrayBlockingQueue<>(INPUT_QUEUE_CAPACITY);
 
-        private volatile byte[] pendingConfig;
+        private volatile byte[] pendingConfig;\n        private volatile byte[] lastConfig;\n        private int configurationFailures;
         private MediaCodec codec;
         private AudioTrack audioTrack;
 

@@ -229,14 +229,14 @@ public class VideoDecoder {
                                         frame.ptsUs, frame.flags);
                             } else {
                                 active.queueInputBuffer(inputIndex, 0, 0, frame.ptsUs, 0);
-                                Log.w(TAG, "Decoder input buffer too small; frame dropped");
-                            }
-                        } else {
-                            Log.w(TAG, "Decoder input buffer unavailable; frame dropped");
-                            if ((frame.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) == 0) {
                                 awaitingKeyFrame.set(true);
                                 frames.clear();
+                                Log.w(TAG, "Decoder input buffer too small; waiting for next key frame");
                             }
+                        } else {
+                            Log.w(TAG, "Decoder input buffer unavailable; waiting for next key frame");
+                            awaitingKeyFrame.set(true);
+                            frames.clear();
                         }
                     }
 
