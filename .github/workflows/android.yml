@@ -1,6 +1,9 @@
 name: Android CI
 
 on:
+  push:
+    branches:
+      - feature/qr-wireless-pairing
   workflow_dispatch:  # 手动触发
     inputs:
       publish_release:
