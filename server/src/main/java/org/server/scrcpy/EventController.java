@@ -141,7 +141,7 @@ public class EventController {
         }
     }
 
-    private void extraCommand(CommandPacket commandPacket) {
+    private void extraCommand(CommandPacket commandPacket) throws IOException {
 
         switch (Objects.requireNonNull(CommandPacket.CmdType.getFlag(commandPacket.cmdType))) {
             case VIDEO_NEW_KEY_FRAME:
