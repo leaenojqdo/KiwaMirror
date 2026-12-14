@@ -144,9 +144,23 @@ public final class GenymobileSession {
 
             startRemoteServer(remoteJar, tag, scid, videoCodec);
             if (!running.get()) return;
+
+            // "adb forward" creates the local TCP listener before app_process has
+            // necessarily bound its abstract Unix socket. Connecting immediately
+            // can therefore succeed locally and then be closed by adbd with EOF.
+            // Wait until the remote scrcpy socket is actually present before opening
+            // the three protocol channels.
+            waitForRemoteSocket(socketName);
+            if (!running.get()) return;
+
             videoSocket = connectForwarded();
-            if (audioEnabled) audioSocket = connectForwarded();
+            SessionLog.i("Genymobile video channel connected");
+            if (audioEnabled) {
+                audioSocket = connectForwarded();
+                SessionLog.i("Genymobile audio channel connected");
+            }
             controlSocket = connectForwarded();
+            SessionLog.i("Genymobile control channel connected");
             // Unlike video/audio, the device-to-client control channel may stay
             // silent for long periods. A read timeout would permanently kill
             // clipboard/feedback handling after 30 seconds of inactivity.
@@ -269,6 +283,30 @@ public final class GenymobileSession {
         }, "KiwaMirror-GenymobileServer");
         serverThread.setDaemon(true);
         serverThread.start();
+    }
+
+    private void waitForRemoteSocket(String socketName) throws IOException, InterruptedException {
+        final int attempts = 60;
+        final long intervalMs = 150;
+        String lastSocketList = "";
+        SessionLog.i("Waiting for remote scrcpy socket " + socketName);
+        for (int attempt = 0; attempt < attempts && running.get(); attempt++) {
+            lastSocketList = AdbHelper.adbCmd(context, "-s", serial, "shell",
+                    "cat", "/proc/net/unix");
+            if (lastSocketList != null && lastSocketList.contains(socketName)) {
+                SessionLog.i("Remote scrcpy socket is listening: " + socketName
+                        + " (attempt " + (attempt + 1) + ")");
+                return;
+            }
+            if (serverThread != null && !serverThread.isAlive()) {
+                throw new IOException("Genymobile server exited before opening "
+                        + socketName + ". Last /proc/net/unix response: " + lastSocketList);
+            }
+            Thread.sleep(intervalMs);
+        }
+        if (!running.get()) return;
+        throw new IOException("Timed out waiting for remote scrcpy socket " + socketName
+                + ". Last /proc/net/unix response: " + lastSocketList);
     }
 
     private Socket connectForwarded() throws IOException, InterruptedException {
