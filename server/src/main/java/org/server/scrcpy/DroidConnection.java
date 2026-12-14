@@ -20,7 +20,7 @@ import java.net.Socket;
 public final class DroidConnection implements Closeable {
 
 
-    private static Socket socket = null;
+    private final Socket socket;
     private OutputStream outputStream;
     private DataInputStream inputStream;
 
@@ -33,19 +33,19 @@ public final class DroidConnection implements Closeable {
 
 
     private static Socket listenAndAccept() throws IOException {
-        ServerSocket serverSocket = new ServerSocket(7007);
-        Socket sock = null;
+        ServerSocket serverSocket = new ServerSocket();
+        serverSocket.setReuseAddress(true);
+        serverSocket.bind(new java.net.InetSocketAddress(7007));
         try {
-            sock = serverSocket.accept();
+            return serverSocket.accept();
         } finally {
             serverSocket.close();
         }
-        return sock;
     }
 
     public static DroidConnection open(String ip) throws IOException {
 
-        socket = listenAndAccept();
+        Socket socket = listenAndAccept();
         DroidConnection connection = null;
 //        if (socket.getInetAddress().toString().equals(ip)) {
 //            connection = new DroidConnection(socket);
@@ -61,8 +61,16 @@ public final class DroidConnection implements Closeable {
     }
 
     public void close() throws IOException {
-        socket.shutdownInput();
-        socket.shutdownOutput();
+        try {
+            socket.shutdownInput();
+        } catch (IOException ignored) {
+            // The peer may already have closed the session.
+        }
+        try {
+            socket.shutdownOutput();
+        } catch (IOException ignored) {
+            // The peer may already have closed the session.
+        }
         socket.close();
     }
 
