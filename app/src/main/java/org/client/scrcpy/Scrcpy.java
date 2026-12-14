@@ -336,6 +336,8 @@ public class Scrcpy extends Service {
                 // socket = new Socket(ip, port);
                 socket = new Socket();
                 socket.connect(new InetSocketAddress(ip, port), 5000); //设置超时5000毫秒
+                socket.setTcpNoDelay(true);
+                socket.setKeepAlive(true);
                 if (!LetServceRunning.get()) {
                     return;
                 }
