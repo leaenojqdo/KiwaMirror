@@ -92,7 +92,7 @@ android {
 
     productFlavors {
         scrcpy {
-            applicationId = "org.client.scrcpy"
+            applicationId = "io.github.leaenojqdo.kiwamirror"
         }
     }
 
@@ -114,7 +114,7 @@ androidComponents {
         variant.outputs.each { output ->
             def versionName = output.versionName.get()
             def versionCode = output.versionCode.get()
-            output.outputFileName.set("scrcpy-${versionName}-r${versionCode}-${variant.buildType}.apk")
+            output.outputFileName.set("KiwaMirror-${versionName}-r${versionCode}-${variant.buildType}.apk")
         }
     }
 }
