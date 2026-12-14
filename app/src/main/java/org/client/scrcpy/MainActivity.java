@@ -1829,7 +1829,12 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         // 否则该 forward 会持续占用 7008 端口，之后用 USB 连接会报
         // "bind failed: address already in use"
         try {
-            AdbHelper.adbCmd(App.mContext, "forward", "--remove-all");
+            // Remove only this device's scrcpy forward. A global --remove-all can
+            // fail when several devices are registered and can disrupt other sessions.
+            if (!TextUtils.isEmpty(serverAdr) && !UsbShellCompat.isUsbSelection(serverAdr)) {
+                AdbHelper.adbCmd(App.mContext, "-s", serverAdr,
+                        "forward", "--remove", "tcp:" + Scrcpy.LOCAL_FORWART_PORT);
+            }
         } catch (Exception ignored) {
         }
         if (headlessMode && !resumeScrcpy && !result_of_Rotation) {
