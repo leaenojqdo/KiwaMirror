@@ -26,7 +26,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.util.LinkedList;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -44,24 +44,24 @@ public class Scrcpy extends Service {
     private int screenWidth;
     private int screenHeight;
 
-    private final Queue<byte[]> event = new LinkedList<byte[]>();
+    private final Queue<byte[]> event = new ConcurrentLinkedQueue<byte[]>();
     // private byte[] event = null;
     private VideoDecoder videoDecoder;
     private AudioDecoder audioDecoder;
     private final AtomicBoolean updateAvailable = new AtomicBoolean(false);
     private final IBinder mBinder = new MyServiceBinder();
-    private boolean first_time = true;
+    private volatile boolean first_time = true;
 
     private final AtomicBoolean LetServceRunning = new AtomicBoolean(true);
     private ServiceCallbacks serviceCallbacks;
     private final int[] remote_dev_resolution = new int[2];
     private final int[] remote_video_resolution = new int[2];
-    private boolean socket_status = false;
+    private volatile boolean socket_status = false;
 
     private String videoMimeType = "video/avc";
 
-    private DataInputStream socketInputStream = null;
-    private DataOutputStream socketOutputStream = null;
+    private volatile DataInputStream socketInputStream = null;
+    private volatile DataOutputStream socketOutputStream = null;
 
     @Override
     public IBinder onBind(Intent intent) {
