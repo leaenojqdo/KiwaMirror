@@ -59,7 +59,9 @@
     <string name="power_off_ask">Power off %1$s via ADB?\nThe device will shut down completely.</string>
     <string name="power_off_wait">Sending power off command…</string>
     <string name="power_off_sent">Power off command sent to %1$s</string>
-    <string name="action_share_log">Share log (email / WhatsApp / …)</string>
+    <string name="action_share_log">Export diagnostic log</string>
+    <string name="diagnostics_title">Connection diagnostics</string>
+    <string name="diagnostics_hint">If the connection drops, export this log and share it so the problem can be investigated.</string>
     <string name="share_log_subject">Scrcpy log %1$s r%2$d</string>
     <string name="share_log_empty">Log is empty</string>
     <string name="appswitch_button">=</string>
