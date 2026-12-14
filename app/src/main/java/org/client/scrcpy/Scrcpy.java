@@ -350,6 +350,7 @@ public class Scrcpy extends Service {
                 socket.connect(new InetSocketAddress(ip, port), 5000); //设置超时5000毫秒
                 socket.setTcpNoDelay(true);
                 socket.setKeepAlive(true);
+                socket.setSoTimeout(5000); // Detect stalled partial packets and retry the session.
                 if (!LetServceRunning.get()) {
                     return;
                 }
