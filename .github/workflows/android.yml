@@ -37,6 +37,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
     - uses: actions/checkout@v4
@@ -102,11 +103,16 @@ jobs:
 
     - name: Setup Android NDK r26d (for libadb.so)
       run: |
-        curl -L --retry 5 --retry-delay 3 -o "$RUNNER_TEMP/ndk.zip" \
+        set -euo pipefail
+        curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 \
+          -o "$RUNNER_TEMP/ndk.zip" \
           "https://dl.google.com/android/repository/android-ndk-r26d-linux.zip"
+        unzip -tq "$RUNNER_TEMP/ndk.zip"
         unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
-        echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
-        echo "ANDROID_NDK_ROOT=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
+        NDK_DIR="$RUNNER_TEMP/android-ndk-r26d"
+        test -f "$NDK_DIR/build/cmake/android.toolchain.cmake"
+        echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+        echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
 
     - name: Validate signing secrets and decode keystore
       env:
@@ -139,7 +145,19 @@ jobs:
       env:
         SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}
-        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEY_STORE_PASSWORD }}
+
+    - name: Verify release APK signature
+      shell: bash
+      run: |
+        set -euo pipefail
+        APK="$(find app/build/outputs/apk/scrcpy/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+        test -n "$APK"
+        SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        test -n "$SDK_ROOT"
+        APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+        test -n "$APKSIGNER"
+        "$APKSIGNER" verify --verbose --print-certs "$APK"
 
     - name: Upload Signed Release APK
       uses: actions/upload-artifact@v4

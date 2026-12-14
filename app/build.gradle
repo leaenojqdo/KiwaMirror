@@ -43,9 +43,12 @@ android {
             def signingStorePath = System.getenv("SIGNING_STORE_FILE") ?: properties.getProperty("SIGNING_STORE_FILE") ?: "scrcpy.jks"
             storeFile file(signingStorePath)
 
-            storePassword System.getenv("SIGNING_STORE_PASSWORD") ?: properties.getProperty("SIGNING_STORE_PASSWORD")
-            keyAlias System.getenv("SIGNING_KEY_ALIAS") ?: properties.getProperty("SIGNING_KEY_ALIAS")
-            keyPassword System.getenv("SIGNING_KEY_PASSWORD") ?: properties.getProperty("SIGNING_KEY_PASSWORD")
+            def signingStorePassword = System.getenv('SIGNING_STORE_PASSWORD') ?: properties.getProperty('SIGNING_STORE_PASSWORD')
+            def signingKeyPassword = System.getenv('SIGNING_KEY_PASSWORD') ?: properties.getProperty('SIGNING_KEY_PASSWORD') ?: signingStorePassword
+            storePassword signingStorePassword
+            keyAlias System.getenv('SIGNING_KEY_ALIAS') ?: properties.getProperty('SIGNING_KEY_ALIAS')
+            // The release keystore uses the same password for its store and private key.
+            keyPassword signingKeyPassword
         }
     }
 

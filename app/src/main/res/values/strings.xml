@@ -169,5 +169,8 @@
         <item>15</item>
     </integer-array>
 
+    <string name="devices_settings_title">Device-specific scrcpy settings</string>
+    <string name="devices_settings_description">These settings are saved for this device only. You can edit them while the device is offline.</string>
+    <string name="devices_settings_saved">Device settings saved.</string>
     <string name="devices_open">Saved devices</string><string name="devices_title">KiwaMirror devices</string><string name="devices_subtitle">Previously connected phones. Tap a card to connect, or use ⋮ for options.</string><string name="devices_empty">No saved devices yet. A phone appears here after a successful connection.</string><string name="devices_unknown_model">Model not detected</string><string name="devices_last_connected">Last connected: %1$s</string><string name="devices_status_checking">Checking connection…</string><string name="devices_status_online">Online</string><string name="devices_status_offline">Offline</string><string name="devices_connect">Connect</string><string name="devices_settings">Device settings</string><string name="devices_rename">Rename device</string><string name="devices_remove">Remove device</string><string name="devices_remove_confirm">Remove %1$s from saved devices?</string><string name="save">Save</string>
 </resources>

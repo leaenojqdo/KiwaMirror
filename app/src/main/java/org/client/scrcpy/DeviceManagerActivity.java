@@ -133,11 +133,17 @@ public class DeviceManagerActivity extends Activity {
         String id=d.optString("id");PopupMenu menu=new PopupMenu(this,anchor);
         menu.getMenu().add(0,1,0,R.string.devices_connect);menu.getMenu().add(0,2,1,R.string.devices_settings);menu.getMenu().add(0,3,2,R.string.devices_rename);menu.getMenu().add(0,4,3,R.string.devices_remove);
         menu.setOnMenuItemClickListener(item->{switch(item.getItemId()){
-            case 1:connect(id,true);break;case 2:connect(id,false);break;case 3:rename(id,d.optString("name",id));break;case 4:confirmRemove(id,d.optString("name",id));break;}return true;});menu.show();
+            case 1:connect(id,true);break;case 2:editSettings(id);break;case 3:rename(id,d.optString("name",id));break;case 4:confirmRemove(id,d.optString("name",id));break;}return true;});menu.show();
     }
     private void connect(String id,boolean auto) {
         Intent i=new Intent(this,MainActivity.class);i.putExtra(EXTRA_DEVICE_ID,id);i.putExtra(EXTRA_AUTO_CONNECT,auto);startActivity(i);finish();
     }
+    private void editSettings(String id) {
+        Intent intent = new Intent(this, DeviceSettingsActivity.class);
+        intent.putExtra(EXTRA_DEVICE_ID, id);
+        startActivity(intent);
+    }
+
     private void rename(String id,String current) {
         EditText input=new EditText(this);input.setSingleLine(true);input.setText(current);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         new AlertDialog.Builder(this).setTitle(R.string.devices_rename).setView(input).setNegativeButton(R.string.cancel,null)
