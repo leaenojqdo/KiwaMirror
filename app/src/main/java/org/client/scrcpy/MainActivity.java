@@ -108,6 +108,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private String serverAdr = null;
     private SurfaceView surfaceView;
     private Surface surface;
+    private org.json.JSONObject pendingDeviceSettings = new org.json.JSONObject();
     private SurfaceHolder.Callback surfaceCallback;
     private Scrcpy scrcpy;
     private long timestamp = 0;
@@ -885,8 +886,9 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         videoEncoder = encoderEdit.getText() == null ? "" : encoderEdit.getText().toString().trim();
         PreUtils.put(context, Constant.PREFERENCE_VIDEO_ENCODER, videoEncoder);
 
+        pendingDeviceSettings = buildDeviceSettings();
         String selectedId = getIntent() == null ? "" : getIntent().getStringExtra(DeviceManagerActivity.EXTRA_DEVICE_ID);
-        if (!TextUtils.isEmpty(selectedId)) SavedDeviceStore.updateSettings(context, selectedId, buildDeviceSettings());
+        if (!TextUtils.isEmpty(selectedId)) SavedDeviceStore.updateSettings(context, selectedId, pendingDeviceSettings);
 
         // Record both the selected UI values and the final values passed to the server.
         SessionLog.i("Applied config resolution=" + resolutionValue
@@ -1704,7 +1706,13 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private void saveConnectedDevice() {
         if(headlessMode||TextUtils.isEmpty(serverAdr)||UsbShellCompat.isUsbSelection(serverAdr))return;
         final String id=serverAdr.trim();
-        final org.json.JSONObject settings=buildDeviceSettings();
+        final org.json.JSONObject settings;
+        try {
+            settings = new org.json.JSONObject(pendingDeviceSettings.toString());
+        } catch (org.json.JSONException e) {
+            Log.w("KiwaMirror", "Could not copy applied device settings", e);
+            return;
+        }
         ThreadUtils.workPost(()->{
             String model="",manufacturer="";
             try {

@@ -92,6 +92,9 @@ jobs:
           exit 1
         fi
 
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
     - name: Install libadb build dependencies
       run: |
         sudo apt-get update
@@ -105,21 +108,32 @@ jobs:
         echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
         echo "ANDROID_NDK_ROOT=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
 
-    - name: Decode Keystore
+    - name: Validate signing secrets and decode keystore
       env:
-        ENCODED_STRING: ${{ secrets.SIGNING_KEY }}  # Uses the encoded signing key stored in GitHub Secrets.
+        SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY }}
+        SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}
+        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
-        if [ -n "$ENCODED_STRING" ]; then
-          echo "$ENCODED_STRING" | base64 -di > app/scrcpy.jks
-          echo "Keystore decoded successfully."
-        else
-          echo "No signing key found, skipping..."
-        fi
+        set -euo pipefail
+        : "${SIGNING_KEY_B64:?Missing GitHub Actions secret SIGNING_KEY (Base64 keystore)}"
+        : "${SIGNING_STORE_PASSWORD:?Missing GitHub Actions secret KEY_STORE_PASSWORD}"
+        : "${SIGNING_KEY_ALIAS:?Missing GitHub Actions secret ALIAS}"
+        : "${SIGNING_KEY_PASSWORD:?Missing GitHub Actions secret KEY_PASSWORD}"
+        printf '%s' "$SIGNING_KEY_B64" | base64 --decode > app/scrcpy.jks
+        test -s app/scrcpy.jks
+        chmod 600 app/scrcpy.jks
+        keytool -list -keystore app/scrcpy.jks -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >/dev/null
+        echo "Release keystore and alias validated."
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
-    - name: Build with Gradle
-      run: ./gradlew assembleScrcpyRelease
+    - name: Run JVM unit tests
+      run: ./gradlew :app:testScrcpyDebugUnitTest -PskipLibadb
+
+    - name: Build debug APK
+      run: ./gradlew :app:assembleScrcpyDebug -PlibadbAbis=arm64-v8a
+
+    - name: Build signed release APK
+      run: ./gradlew :app:assembleScrcpyRelease -PlibadbAbis=arm64-v8a
       env:
         SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}

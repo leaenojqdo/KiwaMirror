@@ -32,8 +32,6 @@ android {
     signingConfigs {
 
         release {
-            storeFile file("scrcpy.jks")
-
             def properties = new Properties()
 
             if (file("../local.properties").exists()) {
@@ -41,6 +39,9 @@ android {
                     properties.load(stream)
                 }
             }
+
+            def signingStorePath = System.getenv("SIGNING_STORE_FILE") ?: properties.getProperty("SIGNING_STORE_FILE") ?: "scrcpy.jks"
+            storeFile file(signingStorePath)
 
             storePassword System.getenv("SIGNING_STORE_PASSWORD") ?: properties.getProperty("SIGNING_STORE_PASSWORD")
             keyAlias System.getenv("SIGNING_KEY_ALIAS") ?: properties.getProperty("SIGNING_KEY_ALIAS")
@@ -62,9 +63,17 @@ android {
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (file("scrcpy.jks").exists()) {
-                signingConfig = signingConfigs.release
+            def releaseKeyStore = signingConfigs.release.storeFile
+            if (releaseKeyStore == null || !releaseKeyStore.isFile()) {
+                throw new GradleException("Release signing keystore not found: " + releaseKeyStore
+                        + ". Set SIGNING_STORE_FILE or provide app/scrcpy.jks.")
             }
+            if (!signingConfigs.release.storePassword
+                    || !signingConfigs.release.keyAlias
+                    || !signingConfigs.release.keyPassword) {
+                throw new GradleException("Release signing is incomplete. Configure SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD.")
+            }
+            signingConfig = signingConfigs.release
         }
     }
 

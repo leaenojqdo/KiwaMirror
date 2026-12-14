@@ -19,17 +19,30 @@ import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import org.json.JSONObject;
+import org.client.scrcpy.utils.AdbHelper;
 import java.io.File;
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class DeviceManagerActivity extends Activity {
     public static final String EXTRA_DEVICE_ID = "kiwa_device_id";
     public static final String EXTRA_AUTO_CONNECT = "kiwa_auto_connect";
+    private final Map<String, Boolean> deviceStatus = new ConcurrentHashMap<>();
+    private volatile boolean statusLoaded = false;
+    private volatile boolean statusCheckRunning = false;
     private int dp(float v) { return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
     @Override public void onCreate(Bundle state) { super.onCreate(state); getWindow().setStatusBarColor(Color.rgb(17,28,39)); render(); }
-    @Override protected void onResume() { super.onResume(); render(); }
+    @Override protected void onResume() {
+        super.onResume();
+        render();
+        refreshStatuses();
+    }
     private GradientDrawable panel() {
         GradientDrawable d=new GradientDrawable(); d.setColor(Color.rgb(28,43,57)); d.setCornerRadius(dp(16)); d.setStroke(dp(1),Color.rgb(54,75,91)); return d;
     }
@@ -59,10 +72,63 @@ public class DeviceManagerActivity extends Activity {
         TextView addr=text(id,11,Color.rgb(160,190,207));
         long time=d.optLong("last_connected",0);
         TextView last=text(time>0?getString(R.string.devices_last_connected,DateFormat.getDateTimeInstance().format(new Date(time))):"",11,Color.LTGRAY);
-        details.addView(n);details.addView(m);details.addView(addr);details.addView(last);card.addView(details,new LinearLayout.LayoutParams(0,-2,1));
+        String state = !statusLoaded
+                ? getString(R.string.devices_status_checking)
+                : (Boolean.TRUE.equals(deviceStatus.get(id))
+                    ? getString(R.string.devices_status_online)
+                    : getString(R.string.devices_status_offline));
+        int stateColor = Boolean.TRUE.equals(deviceStatus.get(id))
+                ? Color.rgb(91,213,145) : (statusLoaded ? Color.rgb(235,130,130) : Color.LTGRAY);
+        TextView status=text(state,12,stateColor);
+        status.setPadding(0,dp(4),0,0);
+        details.addView(n);details.addView(m);details.addView(addr);details.addView(last);details.addView(status);
+        card.addView(details,new LinearLayout.LayoutParams(0,-2,1));
         Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(22);menu.setMinWidth(dp(40));menu.setOnClickListener(v->showMenu(v,d));card.addView(menu);
         card.setOnClickListener(v->connect(id,true));return card;
     }
+    private void refreshStatuses() {
+        if (statusCheckRunning) return;
+        statusCheckRunning = true;
+        new Thread(() -> {
+            Set<String> onlineSerials = new HashSet<>();
+            try {
+                String output = AdbHelper.adbCmd(getApplicationContext(), "devices");
+                for (String line : output.split("\\r?\\n")) {
+                    String trimmed = line.trim();
+                    if (trimmed.isEmpty() || trimmed.startsWith("List of devices")) continue;
+                    String[] fields = trimmed.split("\\s+");
+                    if (fields.length >= 2 && "device".equals(fields[1])) {
+                        onlineSerials.add(fields[0]);
+                    }
+                }
+            } catch (Exception ignored) {
+                // Keep the cards visible even if the local ADB server is unavailable.
+            }
+            List<JSONObject> saved = SavedDeviceStore.all(getApplicationContext());
+            Map<String, Boolean> next = new HashMap<>();
+            for (JSONObject device : saved) {
+                String id = device.optString("id", "");
+                if (!id.isEmpty()) next.put(id, onlineSerials.contains(toAdbSerial(id)));
+            }
+            runOnUiThread(() -> {
+                deviceStatus.clear();
+                deviceStatus.putAll(next);
+                statusLoaded = true;
+                statusCheckRunning = false;
+                if (!isFinishing()) render();
+            });
+        }, "KiwaMirror-DeviceStatus").start();
+    }
+
+    private String toAdbSerial(String id) {
+        if (id.startsWith("[")) return id.contains("]:") ? id : id + ":5555";
+        int colon = id.lastIndexOf(':');
+        if (colon > 0 && id.indexOf(':') == colon
+                && id.substring(colon + 1).matches("[0-9]+")) return id;
+        if (id.contains(":")) return "[" + id + "]:5555";
+        return id + ":5555";
+    }
+
     private void showMenu(View anchor,JSONObject d) {
         String id=d.optString("id");PopupMenu menu=new PopupMenu(this,anchor);
         menu.getMenu().add(0,1,0,R.string.devices_connect);menu.getMenu().add(0,2,1,R.string.devices_settings);menu.getMenu().add(0,3,2,R.string.devices_rename);menu.getMenu().add(0,4,3,R.string.devices_remove);

@@ -1,10 +1,6 @@
 name: Android verification
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main, "feature/**"]
   workflow_dispatch:
 
 permissions:
@@ -44,8 +40,6 @@ jobs:
         run: ./gradlew :app:testScrcpyDebugUnitTest -PskipLibadb
       - name: Assemble debug APK
         run: ./gradlew :app:assembleScrcpyDebug -PlibadbAbis=arm64-v8a
-      - name: Assemble minified release APK
-        run: ./gradlew :app:assembleScrcpyRelease -PlibadbAbis=arm64-v8a
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
