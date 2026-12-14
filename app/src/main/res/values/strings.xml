@@ -78,6 +78,11 @@
     <string name="connect_faild">Connection failed</string>
     <string name="connect_faild_ask">Do you want to retry the connection?</string>
 
+    <string name="mirror_notification_title">KiwaMirror · Transmisión activa</string>
+    <string name="mirror_notification_text">Conectado a %1$s</string>
+    <string name="mirror_notification_stop">Detener transmisión</string>
+    <string name="mirror_exit_menu">Mostrar opciones de transmisión</string>
+    <string name="mirror_exit_action">Salir de KiwaMirror</string>
     <string name="disconnect">Disconnect</string>
     <string name="disconnect_ask">The connection is detected to be disconnected, please exit and reconnect</string>
 

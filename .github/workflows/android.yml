@@ -145,8 +145,18 @@ jobs:
     - name: Build debug APK
       run: ./gradlew :app:assembleScrcpyDebug -PlibadbAbis=arm64-v8a
 
+    # Release shrinking runs R8 after the debug build. Start it in a clean,
+    # bounded Gradle process so accumulated daemon state cannot destabilize R8.
+    - name: Stop Gradle daemon before release packaging
+      run: ./gradlew --stop
+
     - name: Build signed release APK
-      run: ./gradlew :app:assembleScrcpyRelease -PlibadbAbis=arm64-v8a
+      run: >-
+        ./gradlew --no-daemon
+        -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        --max-workers=2
+        :app:assembleScrcpyRelease
+        -PlibadbAbis=arm64-v8a
       env:
         SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}

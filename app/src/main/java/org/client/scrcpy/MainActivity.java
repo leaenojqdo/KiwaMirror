@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Bitmap;
@@ -231,11 +232,12 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         // 下次启动连接时就会重新弹 USB 授权请求。
         if (scrcpy != null) {
             scrcpy.StopService();
-        } else if (serviceBinding) {
-            // startService() has already created the service, but its binder may
-            // not have arrived yet. Unbinding alone would leave it running.
+        } else {
+            // Also stop a session whose binder has not arrived yet, or which was
+            // left alive while this Activity was recreated from the notification.
             stopService(new Intent(this, Scrcpy.class));
         }
+        MirrorSessionNotification.cancel(this);
         if (usbAdb != null) {
             usbAdb.close();
             usbAdb = null;
@@ -324,10 +326,37 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                 navigationDock.setVisibility(View.GONE);
             }
         }
+        if (MirrorSessionNotification.isStopAction(getIntent())) {
+            showMainView(true);
+            first_time = true;
+            setIntent(new Intent(this, MainActivity.class));
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = this::handleBackPressed;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (MirrorSessionNotification.isStopAction(intent)) {
+            showMainView(true);
+            first_time = true;
+            setIntent(new Intent(this, MainActivity.class));
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == MirrorSessionNotification.REQUEST_PERMISSION
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                && serviceBound && !first_time) {
+            MirrorSessionNotification.show(this, serverAdr);
         }
     }
 
@@ -1133,6 +1162,20 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         bindMirrorSurfaceHolder();
         setupNavBar();
         linearLayout = findViewById(R.id.container1);
+        setupMirrorExitControls();
+    }
+
+    private void setupMirrorExitControls() {
+        View handle = findViewById(R.id.mirror_exit_handle);
+        View exit = findViewById(R.id.mirror_exit_action);
+        if (handle == null || exit == null) return;
+        handle.setOnClickListener(v -> exit.setVisibility(
+                exit.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        exit.setOnClickListener(v -> {
+            exit.setVisibility(View.GONE);
+            showMainView(true);
+            first_time = true;
+        });
     }
 
     @Override
@@ -1845,6 +1888,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     protected void connectSuccessExt() {
         Dialog.closeDialogs();
         saveConnectedDevice();
+        MirrorSessionNotification.requestOrShow(this, serverAdr);
         if (autoResolutionEnabled && resolutionLimitSource != null) {
             Toast.makeText(context, formatActiveStreamResolutionMessage(), Toast.LENGTH_LONG).show();
         }
