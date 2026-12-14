@@ -352,18 +352,30 @@ public class AdbHelper {
     }
 
     public static void writeAssetsJarServer(Context context) {
-        Log.d("Scrcpy", "File scrcpy-server.jar try write");
+        Log.d("Scrcpy", "Preparing selected KiwaMirror server engine");
         File jarFile = getServerJarFile(context);
-        try (InputStream inputStream = context.getAssets().open("scrcpy-server.jar");
+        File selected = org.client.scrcpy.EngineManager.getSelectedServerJar(context);
+        try (InputStream inputStream = selected != null
+                    ? new java.io.FileInputStream(selected)
+                    : context.getAssets().open("scrcpy-server.jar");
              FileOutputStream outputStream = new FileOutputStream(jarFile)) {
             byte[] buffer = new byte[8192];
             int length;
-            while ((length = inputStream.read(buffer)) != -1) {
-                outputStream.write(buffer, 0, length);
-            }
+            while ((length = inputStream.read(buffer)) != -1) outputStream.write(buffer, 0, length);
             outputStream.flush();
+            Log.i("Scrcpy", "Server engine source=" + (selected == null ? "bundled" : selected.getParent()));
         } catch (IOException e) {
-            Log.e("Scrcpy", "File scrcpy-server.jar write failed", e);
+            Log.e("Scrcpy", "Selected server unavailable; using bundled fallback", e);
+            if (selected != null) {
+                try (InputStream inputStream = context.getAssets().open("scrcpy-server.jar");
+                     FileOutputStream outputStream = new FileOutputStream(jarFile)) {
+                    byte[] buffer = new byte[8192]; int length;
+                    while ((length = inputStream.read(buffer)) != -1) outputStream.write(buffer, 0, length);
+                    outputStream.flush();
+                } catch (IOException fallback) {
+                    Log.e("Scrcpy", "Bundled server fallback failed", fallback);
+                }
+            }
         }
     }
 

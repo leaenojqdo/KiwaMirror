@@ -51,7 +51,7 @@ public class DeviceManagerActivity extends Activity {
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.rgb(17,28,39));root.setPadding(dp(16),dp(18),dp(16),dp(16));
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=text(getString(R.string.devices_title),24,Color.WHITE);title.setTypeface(null,Typeface.BOLD);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button close=new Button(this);close.setText(getString(R.string.close));close.setOnClickListener(v->finish());header.addView(close);root.addView(header);
+        TextView count=text(String.valueOf(SavedDeviceStore.all(this).size()),13,Color.rgb(73,185,245));count.setPadding(dp(10),dp(6),dp(10),dp(6));header.addView(count);root.addView(header);
         TextView subtitle=text(getString(R.string.devices_subtitle),14,Color.LTGRAY);subtitle.setPadding(0,dp(6),0,dp(16));root.addView(subtitle);
         ScrollView scroll=new ScrollView(this);LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         List<JSONObject> devices=SavedDeviceStore.all(this);
@@ -113,8 +113,8 @@ public class DeviceManagerActivity extends Activity {
         status.setPadding(0,dp(4),0,0);
         details.addView(n);details.addView(m);details.addView(addr);details.addView(last);details.addView(status);
         card.addView(details,new LinearLayout.LayoutParams(0,-2,1));
-        Button menu=new Button(this);menu.setText("⋮");menu.setTextSize(22);menu.setMinWidth(dp(40));menu.setOnClickListener(v->showMenu(v,d));card.addView(menu);
-        card.setOnClickListener(v->connect(id,true));return card;
+        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.VERTICAL);actions.setGravity(Gravity.CENTER);Button connect=new Button(this);connect.setText(R.string.devices_connect);connect.setOnClickListener(v->connect(id,true));actions.addView(connect);TextView menu=new TextView(this);menu.setText("⋮");menu.setTextSize(24);menu.setTextColor(Color.WHITE);menu.setGravity(Gravity.CENTER);menu.setContentDescription(getString(R.string.devices_settings));menu.setOnClickListener(v->showMenu(v,d));actions.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(38)));card.addView(actions);
+        card.setContentDescription(name+" · "+model+" · "+state);return card;
     }
     private void refreshStatuses() {
         if (statusCheckRunning) return;

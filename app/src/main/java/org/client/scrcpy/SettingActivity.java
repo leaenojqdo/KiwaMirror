@@ -80,8 +80,21 @@ public class SettingActivity extends Activity {
                 getString(R.string.settings_devices_desc), v ->
                         startActivity(new Intent(this, DeviceManagerActivity.class)));
 
+        addSection(content, "ENGINE");
+        addAction(content, "Engine manager",
+                "Review compatible KiwaMirror server releases, verify downloads, switch versions or return to the built-in engine.",
+                v -> startActivity(new Intent(this, EngineManagerActivity.class)));
+        addSection(content, "DIAGNOSTICS");
+        addAction(content, "Connection logs",
+                "Export the latest session log from the home screen when diagnosing a connection.",
+                v -> {
+                    Intent intent = new Intent(this, MainActivity.class);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    startActivity(intent);
+                    finish();
+                });
         addSection(content, getString(R.string.settings_section_about));
-        TextView version = text("KiwaMirror 1.8.2 · Android 7.0+", 13, Color.rgb(163, 184, 203));
+        TextView version = text("KiwaMirror " + BuildConfig.VERSION_NAME + " · build " + BuildConfig.VERSION_CODE + " · Android 7.0+", 13, Color.rgb(163, 184, 203));
         version.setPadding(dp(4), dp(8), dp(4), dp(16));
         content.addView(version);
         scroll.addView(content);

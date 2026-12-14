@@ -147,6 +147,36 @@ jobs:
         SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}
         SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEY_STORE_PASSWORD }}
 
+    - name: Package versioned KiwaMirror server engine
+      env:
+        VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        VERSION_CODE: ${{ steps.version.outputs.version_code }}
+      run: |
+        set -euo pipefail
+        mkdir -p dist
+        SERVER="app/src/main/assets/scrcpy-server.jar"
+        test -s "$SERVER"
+        ASSET="kiwamirror-server-${VERSION_NAME}-r${VERSION_CODE}.jar"
+        cp "$SERVER" "dist/$ASSET"
+        sha256sum "dist/$ASSET" > "dist/$ASSET.sha256"
+        cat > dist/kiwamirror-engine.json <<EOF
+        {
+          "appVersionName": "$VERSION_NAME",
+          "appVersionCode": $VERSION_CODE,
+          "serverVersionName": "1.3.2",
+          "protocol": 1,
+          "asset": "$ASSET"
+        }
+        EOF
+        echo "Packaged compatible server engine: $ASSET"
+
+    - name: Upload versioned server engine
+      uses: actions/upload-artifact@v4
+      with:
+        name: KiwaMirror-server-engine
+        path: dist/*
+        retention-days: 90
+
     - name: Verify release APK signature
       shell: bash
       run: |
@@ -272,4 +302,4 @@ jobs:
         fi
 
         echo "创建 Release $TAG（标题：$TITLE，prerelease：$PRERELEASE）"
-        gh release create "$TAG" "$APK" "${ARGS[@]}"
+        gh release create "$TAG" "$APK" dist/* "${ARGS[@]}"
