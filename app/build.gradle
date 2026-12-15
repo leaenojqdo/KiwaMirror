@@ -22,16 +22,17 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 36
-        versionCode = 38
-        versionName = "1.8.0"
+        buildConfigField "int", "ADB_SERVER_PORT", "5137"
+        buildConfigField "int", "SCRCPY_LOCAL_FORWARD_PORT", "7008"
+        buildConfigField "int", "KIWA_ENGINE_PROTOCOL", "1"
+        versionCode = 41
+        versionName = "1.8.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
 
         release {
-            storeFile file("scrcpy.jks")
-
             def properties = new Properties()
 
             if (file("../local.properties").exists()) {
@@ -40,20 +41,49 @@ android {
                 }
             }
 
-            storePassword System.getenv("SIGNING_STORE_PASSWORD") ?: properties.getProperty("SIGNING_STORE_PASSWORD")
-            keyAlias System.getenv("SIGNING_KEY_ALIAS") ?: properties.getProperty("SIGNING_KEY_ALIAS")
-            keyPassword System.getenv("SIGNING_KEY_PASSWORD") ?: properties.getProperty("SIGNING_KEY_PASSWORD")
+            def signingStorePath = System.getenv("SIGNING_STORE_FILE") ?: properties.getProperty("SIGNING_STORE_FILE") ?: "scrcpy.jks"
+            storeFile file(signingStorePath)
+
+            def signingStorePassword = System.getenv('SIGNING_STORE_PASSWORD') ?: properties.getProperty('SIGNING_STORE_PASSWORD')
+            def signingKeyPassword = System.getenv('SIGNING_KEY_PASSWORD') ?: properties.getProperty('SIGNING_KEY_PASSWORD') ?: signingStorePassword
+            storePassword signingStorePassword
+            keyAlias System.getenv('SIGNING_KEY_ALIAS') ?: properties.getProperty('SIGNING_KEY_ALIAS')
+            // The release keystore uses the same password for its store and private key.
+            keyPassword signingKeyPassword
         }
     }
 
 
 
     buildTypes {
+        debug {
+            // Keep the development build installable beside the upstream app.
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-qr-dev"
+            buildConfigField "int", "ADB_SERVER_PORT", "5138"
+            buildConfigField "int", "SCRCPY_LOCAL_FORWARD_PORT", "7009"
+        }
         release {
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (file("scrcpy.jks").exists()) {
+            // Do not require a release keystore while Gradle evaluates the project
+            // for unit tests or debug builds. CI validates the keystore before the
+            // release task; local release builds still fail with a clear message.
+            def releaseRequested = gradle.startParameter.taskNames.any {
+                it.toLowerCase().contains('release')
+            }
+            if (releaseRequested) {
+                def releaseKeyStore = signingConfigs.release.storeFile
+                if (releaseKeyStore == null || !releaseKeyStore.isFile()) {
+                    throw new GradleException("Release signing keystore not found: " + releaseKeyStore
+                            + ". Set SIGNING_STORE_FILE or provide app/scrcpy.jks.")
+                }
+                if (!signingConfigs.release.storePassword
+                        || !signingConfigs.release.keyAlias
+                        || !signingConfigs.release.keyPassword) {
+                    throw new GradleException("Release signing is incomplete. Configure SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD.")
+                }
                 signingConfig = signingConfigs.release
             }
         }
@@ -63,7 +93,7 @@ android {
 
     productFlavors {
         scrcpy {
-            applicationId = "org.client.scrcpy"
+            applicationId = "io.github.leaenojqdo.kiwamirror"
         }
     }
 
@@ -85,7 +115,7 @@ androidComponents {
         variant.outputs.each { output ->
             def versionName = output.versionName.get()
             def versionCode = output.versionCode.get()
-            output.outputFileName.set("scrcpy-${versionName}-r${versionCode}-${variant.buildType}.apk")
+            output.outputFileName.set("KiwaMirror-${versionName}-r${versionCode}-${variant.buildType}.apk")
         }
     }
 }
@@ -93,6 +123,11 @@ androidComponents {
 
 
 dependencies {
+    implementation 'com.github.Ernest-su:adb:v0.4.0'
+    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.82'
+
     testImplementation 'junit:junit:4.13.2'
 
     androidTestImplementation 'androidx.test:runner:1.6.2'

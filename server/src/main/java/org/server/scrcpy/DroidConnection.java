@@ -20,7 +20,7 @@ import java.net.Socket;
 public final class DroidConnection implements Closeable {
 
 
-    private static Socket socket = null;
+    private final Socket socket;
     private OutputStream outputStream;
     private DataInputStream inputStream;
 
@@ -33,36 +33,49 @@ public final class DroidConnection implements Closeable {
 
 
     private static Socket listenAndAccept() throws IOException {
-        ServerSocket serverSocket = new ServerSocket(7007);
-        Socket sock = null;
+        ServerSocket serverSocket = new ServerSocket();
+        serverSocket.setReuseAddress(true);
+        // adb forward connects to the device-local loopback. Do not expose this
+        // unauthenticated control/media socket to every interface on the Wi-Fi LAN.
+        serverSocket.bind(new java.net.InetSocketAddress("127.0.0.1", 7007));
+        serverSocket.setSoTimeout(30_000);
         try {
-            sock = serverSocket.accept();
+            Socket accepted = serverSocket.accept();
+            accepted.setTcpNoDelay(true);
+            accepted.setKeepAlive(true);
+            return accepted;
         } finally {
             serverSocket.close();
         }
-        return sock;
     }
 
     public static DroidConnection open(String ip) throws IOException {
 
-        socket = listenAndAccept();
+        Socket socket = listenAndAccept();
         DroidConnection connection = null;
 //        if (socket.getInetAddress().toString().equals(ip)) {
 //            connection = new DroidConnection(socket);
 //        }
-        if (!socket.getInetAddress().toString().equals(ip)) {
-            Ln.w("socket connect address != " + ip);
+        if (!socket.getInetAddress().isLoopbackAddress()) {
+            Ln.w("ADB-forwarded scrcpy client is not loopback: " + socket.getInetAddress());
         }
-        // 判断 socket 有一个正确的地址
-        if (!socket.getInetAddress().toString().isEmpty()) {
+        if (socket.isConnected() && !socket.isClosed()) {
             connection = new DroidConnection(socket);
         }
         return connection;
     }
 
     public void close() throws IOException {
-        socket.shutdownInput();
-        socket.shutdownOutput();
+        try {
+            socket.shutdownInput();
+        } catch (IOException ignored) {
+            // The peer may already have closed the session.
+        }
+        try {
+            socket.shutdownOutput();
+        } catch (IOException ignored) {
+            // The peer may already have closed the session.
+        }
         socket.close();
     }
 
@@ -83,8 +96,8 @@ public final class DroidConnection implements Closeable {
 
         int size = ByteUtils.bytesToInt(packetSize);
 
-        if (size > 4 * 1024 * 1024) {  // 如果单个数据包大于 4m ，直接断开连接
-            throw new EOFException("Event controller socket closed");
+        if (size < 2 || size > 4 * 1024 * 1024) {
+            throw new EOFException("Invalid event packet length: " + size);
         }
         byte[] packet = new byte[size];
         inputStream.readFully(packet, 0, size);

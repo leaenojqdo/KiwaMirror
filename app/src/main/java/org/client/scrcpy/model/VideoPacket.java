@@ -1,6 +1,7 @@
 package org.client.scrcpy.model;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 /**
  * Created by Alexandr Golovach on 27.06.16.
@@ -108,37 +109,41 @@ public class VideoPacket extends MediaPacket<VideoPacket> {
     }
 
     public static StreamSettings getStreamSettings(byte[] buffer, boolean hevc) {
+        if (buffer == null || buffer.length < 4) {
+            throw new IllegalArgumentException("Codec configuration is empty or truncated");
+        }
         StreamSettings streamSettings = new StreamSettings();
         if (hevc) {
-            // HEVC MediaCodec expects VPS/SPS/PPS together in csd-0
-            streamSettings.sps = ByteBuffer.wrap(buffer);
+            streamSettings.sps = ByteBuffer.wrap(Arrays.copyOf(buffer, buffer.length));
             streamSettings.pps = null;
             return streamSettings;
         }
-
-        byte[] sps, pps;
-
-        ByteBuffer spsPpsBuffer = ByteBuffer.wrap(buffer);
-        if (spsPpsBuffer.getInt() == 0x00000001) {
-            System.out.println("parsing sps/pps");
-        } else {
-            System.out.println("something is amiss?");
+        int firstStart = findStartCode(buffer, 0);
+        if (firstStart < 0 || firstStart > 3) {
+            throw new IllegalArgumentException("H.264 codec configuration has no Annex-B start code");
         }
-        int ppsIndex = 0;
-        while (!(spsPpsBuffer.get() == 0x00 && spsPpsBuffer.get() == 0x00 && spsPpsBuffer.get() == 0x00 && spsPpsBuffer.get() == 0x01)) {
-
+        int secondStart = findStartCode(buffer, firstStart + 3);
+        if (secondStart < 0 || secondStart <= firstStart) {
+            throw new IllegalArgumentException("H.264 codec configuration does not contain both SPS and PPS");
         }
-        ppsIndex = spsPpsBuffer.position();
-        sps = new byte[ppsIndex - 4];
-        System.arraycopy(buffer, 0, sps, 0, sps.length);
-        ppsIndex -= 4;
-        pps = new byte[buffer.length - ppsIndex];
-        System.arraycopy(buffer, ppsIndex, pps, 0, pps.length);
-
-        streamSettings.sps = ByteBuffer.wrap(sps, 0, sps.length);
-        streamSettings.pps = ByteBuffer.wrap(pps, 0, pps.length);
-
+        byte[] sps = Arrays.copyOfRange(buffer, firstStart, secondStart);
+        byte[] pps = Arrays.copyOfRange(buffer, secondStart, buffer.length);
+        if (sps.length == 0 || pps.length == 0) {
+            throw new IllegalArgumentException("H.264 SPS/PPS data is empty");
+        }
+        streamSettings.sps = ByteBuffer.wrap(sps);
+        streamSettings.pps = ByteBuffer.wrap(pps);
         return streamSettings;
+    }
+
+    private static int findStartCode(byte[] buffer, int from) {
+        for (int i = Math.max(0, from); i + 2 < buffer.length; i++) {
+            if (buffer[i] == 0 && buffer[i + 1] == 0) {
+                if (buffer[i + 2] == 1) return i;
+                if (i + 3 < buffer.length && buffer[i + 2] == 0 && buffer[i + 3] == 1) return i;
+            }
+        }
+        return -1;
     }
 
     public byte[] toByteArray() {

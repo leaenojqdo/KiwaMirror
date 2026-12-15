@@ -8,6 +8,7 @@ import android.util.Log;
 import org.client.scrcpy.utils.AdbHelper;
 import org.client.scrcpy.utils.ThreadUtils;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -113,8 +114,17 @@ public class SendCommands {
         Log.i("Scrcpy", "try connect to ip: " + ip);
         AdbHelper.adbCmd(App.mContext, "connect", ip + ":" + port);
         // 复制server端到可执行目录（内部存储，避免外部存储不可用时连接失败）
+        File selectedEngineJar = EngineManager.getSelectedServerJar(context);
+        File serverJar = selectedEngineJar != null ? selectedEngineJar : AdbHelper.getServerJarFile(context);
+        if (selectedEngineJar != null) {
+            Log.i("Scrcpy", "Using selected KiwaMirror engine: " + EngineManager.selectedTag(context));
+        } else if (!EngineManager.selectedTag(context).isEmpty()) {
+            Log.w("Scrcpy", "Selected engine failed verification; falling back to bundled server");
+        } else {
+            Log.i("Scrcpy", "Using bundled KiwaMirror engine");
+        }
         String pushRet = AdbHelper.adbCmd(App.mContext, "-s", ip + ":" + port, "push",
-                AdbHelper.getServerJarFile(context).getAbsolutePath(), "/data/local/tmp/scrcpy-server.jar");
+                serverJar.getAbsolutePath(), "/data/local/tmp/scrcpy-server.jar");
 
         Log.i("Scrcpy", "pushRet: " + pushRet);
 

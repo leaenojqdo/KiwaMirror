@@ -1,15 +1,15 @@
-# Scrcpy for Android
+# KiwaMirror
 
-- This application is android port to desktop applicaton [**Scrcpy**](https://github.com/Genymobile/scrcpy).
+- KiwaMirror is an Android-to-Android remote screen mirroring app based on [**scrcpy**](https://github.com/Genymobile/scrcpy).
 
-- This application mirrors display and touch controls from a remote android device to android device.
+- KiwaMirror mirrors the display and forwards touch controls from a remote Android device to another Android device.
 
-- Scrcpy for Android uses the ADB interface to connect to the android device to be mirrored, either over the network (WiFi) or over a USB cable.
+- KiwaMirror uses the ADB interface to connect to the android device to be mirrored, either over the network (WiFi) or over a USB cable.
 
 ## Download
 
 - [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/apk/org.client.scrcpy)
-- [GitHub APK: scrcpy-release.apk](https://github.com/zwc456baby/ScrcpyForAndroid/releases)
+- [GitHub APK: KiwaMirror-signed-release](https://github.com/leaenojqdo/KiwaMirror/releases)
 
 ## Screenshot
 
@@ -17,9 +17,20 @@
 
 ## Instructions to use (WiFi)
 
+### Wireless debugging QR pairing (Android 11+)
+
+- Open KiwaMirror on the phone that will control the other device and tap **Pair with QR code**.
+- On the device to be mirrored, enable **Developer options → Wireless debugging**.
+- Choose **Pair device with QR code** on that device and scan the QR displayed by this app.
+- Keep both phones on the same local Wi-Fi network and leave the QR dialog open until pairing and connection finish.
+- After pairing, the app discovers the separate TLS connection endpoint and starts the existing scrcpy session automatically.
+- The QR secret is temporary and is not saved. The app does not need camera permission because the other phone scans the displayed QR.
+- If QR pairing is unavailable, the existing manual IP/port and ADB terminal workflows remain available.
+
+
 - Make sure both devices are on same local network.
 - Enable **ADB-connect/ADB-wireless/ADB over network** on the device to be mirrored. 
-- Open scrcpy-android app and enter ip address of device to be mirrored.
+- Open KiwaMirror and enter the IP address of device to be mirrored.
 - Select display parameters and bitrate from drop-down menu(1280x720 and 2Mbps works best).
 - Set **Navbar** switch if the device to be mirrored has only hardware navigation buttons.
 - Hit **start** button.

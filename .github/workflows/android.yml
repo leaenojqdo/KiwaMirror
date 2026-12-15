@@ -1,6 +1,9 @@
 name: Android CI
 
 on:
+  push:
+    branches:
+      - feature/qr-wireless-pairing
   workflow_dispatch:  # 手动触发
     inputs:
       publish_release:
@@ -27,6 +30,11 @@ on:
 permissions:
   contents: write  # 普通构建只需读权限，发布 Release 需要写权限
 
+# Keep only the newest build for this branch; avoid parallel NDK builds on every commit.
+concurrency:
+  group: kiwamirror-android-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   MIN_COMMIT_LENGTH: ${{ inputs.min_commit_length || '15' }}
 
@@ -34,6 +42,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
     - uses: actions/checkout@v4
@@ -89,6 +98,9 @@ jobs:
           exit 1
         fi
 
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
     - name: Install libadb build dependencies
       run: |
         sudo apt-get update
@@ -96,38 +108,127 @@ jobs:
 
     - name: Setup Android NDK r26d (for libadb.so)
       run: |
-        curl -L --retry 5 --retry-delay 3 -o "$RUNNER_TEMP/ndk.zip" \
+        set -euo pipefail
+        curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 \
+          -o "$RUNNER_TEMP/ndk.zip" \
           "https://dl.google.com/android/repository/android-ndk-r26d-linux.zip"
+        unzip -tq "$RUNNER_TEMP/ndk.zip"
         unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
-        echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
-        echo "ANDROID_NDK_ROOT=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
+        NDK_DIR="$RUNNER_TEMP/android-ndk-r26d"
+        test -f "$NDK_DIR/build/cmake/android.toolchain.cmake"
+        echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+        echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
 
-    - name: Decode Keystore
+    - name: Validate signing secrets and decode keystore
       env:
-        ENCODED_STRING: ${{ secrets.SIGNING_KEY }}  # Uses the encoded signing key stored in GitHub Secrets.
+        SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY }}
+        SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}
+        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEY_STORE_PASSWORD }}
       run: |
-        if [ -n "$ENCODED_STRING" ]; then
-          echo "$ENCODED_STRING" | base64 -di > app/scrcpy.jks
-          echo "Keystore decoded successfully."
-        else
-          echo "No signing key found, skipping..."
-        fi
+        set -euo pipefail
+        # The local keystore was created with the same store/key password.
+        # KEY_PASSWORD is optional; fall back to KEY_STORE_PASSWORD when omitted.
+        SIGNING_KEY_PASSWORD="${SIGNING_KEY_PASSWORD:-$SIGNING_STORE_PASSWORD}"
+        : "${SIGNING_KEY_B64:?Missing GitHub Actions secret SIGNING_KEY (Base64 keystore)}"
+        : "${SIGNING_STORE_PASSWORD:?Missing GitHub Actions secret KEY_STORE_PASSWORD}"
+        : "${SIGNING_KEY_ALIAS:?Missing GitHub Actions secret ALIAS}"
+        printf '%s' "$SIGNING_KEY_B64" | base64 --decode > app/scrcpy.jks
+        test -s app/scrcpy.jks
+        chmod 600 app/scrcpy.jks
+        keytool -list -keystore app/scrcpy.jks -storepass "$SIGNING_STORE_PASSWORD" -alias "$SIGNING_KEY_ALIAS" >/dev/null
+        echo "Release keystore and alias validated."
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
-    - name: Build with Gradle
-      run: ./gradlew assembleScrcpyRelease
+    - name: Run JVM unit tests
+      run: ./gradlew :app:testScrcpyDebugUnitTest -PskipLibadb
+
+    - name: Build debug APK
+      run: ./gradlew :app:assembleScrcpyDebug -PlibadbAbis=arm64-v8a
+
+    # Release shrinking runs R8 after the debug build. Start it in a clean,
+    # bounded Gradle process so accumulated daemon state cannot destabilize R8.
+    - name: Stop Gradle daemon before release packaging
+      run: ./gradlew --stop
+
+    - name: Build signed release APK
+      run: >-
+        ./gradlew --no-daemon
+        -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        --max-workers=2
+        :app:assembleScrcpyRelease
+        -PlibadbAbis=arm64-v8a
       env:
         SIGNING_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
         SIGNING_KEY_ALIAS: ${{ secrets.ALIAS }}
-        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEY_STORE_PASSWORD }}
+
+    - name: Verify APK versions before packaging
+      env:
+        VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        VERSION_CODE: ${{ steps.version.outputs.version_code }}
+      run: |
+        set -euo pipefail
+        DEBUG_APK="app/build/outputs/apk/scrcpy/debug/KiwaMirror-${VERSION_NAME}-qr-dev-r${VERSION_CODE}-debug.apk"
+        RELEASE_APK="app/build/outputs/apk/scrcpy/release/KiwaMirror-${VERSION_NAME}-r${VERSION_CODE}-release.apk"
+        test -s "$DEBUG_APK" || { echo "Expected Debug APK missing: $DEBUG_APK" >&2; find app/build/outputs/apk -type f -name '*.apk' -print; exit 1; }
+        test -s "$RELEASE_APK" || { echo "Expected Release APK missing: $RELEASE_APK" >&2; find app/build/outputs/apk -type f -name '*.apk' -print; exit 1; }
+        echo "Verified Debug APK: $DEBUG_APK"
+        echo "Verified Release APK: $RELEASE_APK"
+
+    - name: Package versioned KiwaMirror server engine
+      env:
+        VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        VERSION_CODE: ${{ steps.version.outputs.version_code }}
+      run: |
+        set -euo pipefail
+        mkdir -p dist
+        SERVER_VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' server/build.gradle | head -n1)
+        ENGINE_PROTOCOL=$(grep -oP 'KIWA_ENGINE_PROTOCOL", "\K[0-9]+' app/build.gradle | head -n1)
+        test -n "$SERVER_VERSION_NAME"
+        test -n "$ENGINE_PROTOCOL"
+        SERVER="app/src/main/assets/scrcpy-server.jar"
+        test -s "$SERVER"
+        ASSET="kiwamirror-server-${VERSION_NAME}-r${VERSION_CODE}.jar"
+        cp "$SERVER" "dist/$ASSET"
+        sha256sum "dist/$ASSET" > "dist/$ASSET.sha256"
+        cat > dist/kiwamirror-engine.json <<EOF
+        {
+          "appVersionName": "$VERSION_NAME",
+          "appVersionCode": $VERSION_CODE,
+          "serverVersionName": "$SERVER_VERSION_NAME",
+          "protocol": $ENGINE_PROTOCOL,
+          "asset": "$ASSET"
+        }
+        EOF
+        echo "Packaged compatible server engine: $ASSET"
+
+    - name: Upload versioned server engine
+      uses: actions/upload-artifact@v4
+      with:
+        name: KiwaMirror-server-engine
+        path: dist/*
+        retention-days: 90
+
+    - name: Verify release APK signature
+      shell: bash
+      env:
+        VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        VERSION_CODE: ${{ steps.version.outputs.version_code }}
+      run: |
+        set -euo pipefail
+        APK="app/build/outputs/apk/scrcpy/release/KiwaMirror-${VERSION_NAME}-r${VERSION_CODE}-release.apk"
+        test -s "$APK"
+        SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        test -n "$SDK_ROOT"
+        APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+        test -n "$APKSIGNER"
+        "$APKSIGNER" verify --verbose --print-certs "$APK"
 
     - name: Upload Signed Release APK
       uses: actions/upload-artifact@v4
       with:
-        name: ScrcpyForAndroid-signed-release
-        path: |
-          app/build/outputs/apk/scrcpy/release/*.apk
+        name: KiwaMirror-signed-release
+        path: app/build/outputs/apk/scrcpy/release/KiwaMirror-${{ steps.version.outputs.version_name }}-r${{ steps.version.outputs.version_code }}-release.apk
         retention-days: 90  # Sets the artifact retention period to 90 days.
 
     - name: Generate release notes
@@ -235,4 +336,4 @@ jobs:
         fi
 
         echo "创建 Release $TAG（标题：$TITLE，prerelease：$PRERELEASE）"
-        gh release create "$TAG" "$APK" "${ARGS[@]}"
+        gh release create "$TAG" "$APK" dist/* "${ARGS[@]}"

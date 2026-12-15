@@ -1,0 +1,49 @@
+name: Android verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends patch
+      - name: Set up Android NDK r26d
+        run: |
+          curl -fL --retry 5 --retry-delay 3 \
+            https://dl.google.com/android/repository/android-ndk-r26d-linux.zip \
+            -o "$RUNNER_TEMP/ndk.zip"
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$RUNNER_TEMP/android-ndk-r26d" >> "$GITHUB_ENV"
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: Run JVM unit tests
+        run: ./gradlew :app:testScrcpyDebugUnitTest -PskipLibadb
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleScrcpyDebug -PlibadbAbis=arm64-v8a
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrcpy-android-debug
+          path: app/build/outputs/apk/scrcpy/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

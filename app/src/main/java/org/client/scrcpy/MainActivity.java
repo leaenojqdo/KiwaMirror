@@ -2,6 +2,7 @@ package org.client.scrcpy;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
@@ -11,8 +12,10 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
@@ -25,12 +28,15 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.InputType;
 import android.transition.AutoTransition;
 import android.transition.TransitionManager;
 import android.util.DisplayMetrics;
@@ -39,11 +45,13 @@ import android.view.Display;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.Surface;
+import android.view.PixelCopy;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.widget.PopupMenu;
 import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -57,6 +65,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.client.scrcpy.WirelessQrPairingDialog;
 import org.client.scrcpy.usb.AdbConnection;
 import org.client.scrcpy.usb.UsbAdb;
 import org.client.scrcpy.utils.AdbHelper;
@@ -70,6 +79,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -88,6 +98,8 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private boolean first_time = true;
     private boolean result_of_Rotation = false;
     private boolean serviceBound = false;
+    private boolean serviceBinding = false;
+    private boolean mirrorExitInProgress = false;
     // 如果 pause 切换到后台，断开后，自动重连
     // 该状态禁止保存恢复
     private boolean resumeScrcpy = false;
@@ -102,6 +114,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private String serverAdr = null;
     private SurfaceView surfaceView;
     private Surface surface;
+    private org.json.JSONObject pendingDeviceSettings = new org.json.JSONObject();
     private SurfaceHolder.Callback surfaceCallback;
     private Scrcpy scrcpy;
     private long timestamp = 0;
@@ -131,6 +144,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                         Toast.LENGTH_SHORT).show();
             }
         }
+
     };
 
     private boolean autoResolutionEnabled = false;
@@ -143,8 +157,17 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         @Override
         public void onServiceConnected(ComponentName componentName, IBinder iBinder) {
             scrcpy = ((Scrcpy.MyServiceBinder) iBinder).getService();
-            scrcpy.setServiceCallbacks(MainActivity.this);
             serviceBound = true;
+            serviceBinding = false;
+            if (mirrorExitInProgress || isFinishing()) {
+                scrcpy.StopService();
+                scrcpy = null;
+                serviceBound = false;
+                serviceBinding = false;
+                try { unbindService(serviceConnection); } catch (Exception ignored) { }
+                return;
+            }
+            scrcpy.setServiceCallbacks(MainActivity.this);
             if (first_time) {
                 if (!Progress.isShowing()) {
                     Progress.showDialog(MainActivity.this, getString(R.string.please_wait));
@@ -152,20 +175,22 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
                 scrcpy.start(surface, Scrcpy.LOCAL_IP + ":" + Scrcpy.LOCAL_FORWART_PORT,
                         screenHeight, screenWidth, delayControl,
                         PreUtils.get(MainActivity.this, Constant.AUDIO_FORWARD, true),
-                        videoCodec);
+                        videoCodec, serverAdr, videoBitrate, videoFrameRate);
                 ThreadUtils.workPost(() -> {
+                    long connectionTimeout = EngineManager.isOfficialSelected(MainActivity.this)
+                            ? 30000L : SendCommands.WAIT_TIME;
                     boolean success = AdbHelper.executeWithTimeout(() -> {
-                        while (!scrcpy.check_socket_connection()) {
+                        while (!scrcpy.check_socket_connection() && !scrcpy.hasConnectionFailed()) {
                             try {
                                 Thread.sleep(10);
                             } catch (InterruptedException e) {
                                 break;
                             }
                         }
-                    }, SendCommands.WAIT_TIME, TimeUnit.MILLISECONDS);
+                    }, connectionTimeout, TimeUnit.MILLISECONDS);
                     ThreadUtils.post(() -> {
                         Progress.closeDialog();
-                        if (!success) {
+                        if (!success || !scrcpy.check_socket_connection()) {
                             if (serviceBound) {
                                 showMainView();
                             }
@@ -189,6 +214,8 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         @Override
         public void onServiceDisconnected(ComponentName componentName) {
             serviceBound = false;
+            serviceBinding = false;
+            scrcpy = null;
         }
     };
 
@@ -198,45 +225,69 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
 
     // userDisconnect ：是否为用户手动断开连接
     private void showMainView(boolean userDisconnect) {
-        // 先停止 Scrcpy 服务（停止视频流），再关闭 usbAdb。
-        // 若先关 USB 连接，readerThread 可能正阻塞在 bulkTransfer 上，
-        // 强制中断传输会导致设备被重新枚举（deviceId 变化），授权丢失，
-        // 下次启动连接时就会重新弹 USB 授权请求。
-        if (scrcpy != null) {
-            scrcpy.StopService();
+        if (mirrorExitInProgress) return;
+        mirrorExitInProgress = true;
+        timestamp = 0;
+        resumeScrcpy = false;
+        // Detach the UI immediately. Service shutdown, decoder release and USB
+        // transport teardown can block, so none of them may run on the main thread.
+        final Scrcpy activeScrcpy = scrcpy;
+        final UsbAdb activeUsbAdb = usbAdb;
+        scrcpy = null;
+        usbAdb = null;
+        MirrorSessionNotification.cancel(this);
+
+        if (serviceBinding || serviceBound) {
+            try {
+                unbindService(serviceConnection);
+            } catch (Exception e) {
+                Log.w("Scrcpy", "Service was already unbound during mirror exit", e);
+            }
         }
-        if (usbAdb != null) {
-            usbAdb.close();
-            usbAdb = null;
-        }
-        try {
-            // 可能会导致重复解绑，所以捕获异常
-            unbindService(serviceConnection);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        serviceBinding = false;
+        serviceBound = false;
+
         if (surfaceView != null && surfaceCallback != null) {
             surfaceView.getHolder().removeCallback(surfaceCallback);
-            surfaceView = null;
         }
+        surfaceView = null;
         surfaceCallback = null;
-        if (surface != null) {
-            surface = null;
-        }
-        serviceBound = false;
-        scrcpy_main();
+        surface = null;
 
-        if (scrcpy != null) {
-            scrcpy = null;
-        }
-        // 退出连接，需要处理额外的事件
+        // Return to the app before releasing MediaCodec / sockets / USB bulk I/O.
+        scrcpy_main();
         connectExitExt(userDisconnect);
+
+        Thread shutdownThread = new Thread(() -> {
+            try {
+                if (activeScrcpy != null) {
+                    activeScrcpy.StopService();
+                } else {
+                    stopService(new Intent(MainActivity.this, Scrcpy.class));
+                }
+            } catch (Exception e) {
+                Log.w("Scrcpy", "Background service shutdown failed", e);
+            } finally {
+                if (activeUsbAdb != null) {
+                    try {
+                        activeUsbAdb.close();
+                    } catch (Exception e) {
+                        Log.w("Scrcpy", "Background USB close failed", e);
+                    }
+                }
+                mirrorExitInProgress = false;
+            }
+        }, "KiwaMirror-session-shutdown");
+        shutdownThread.start();
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (PreUtils.get(this, "keep_screen_on", false)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         this.context = this;
         usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
         setTitle(getString(R.string.app_name));
@@ -280,11 +331,44 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             if (scrollView != null) {
                 scrollView.setVisibility(View.INVISIBLE);
             }
+            // The navigation dock is outside the scroll container, so hide it
+            // explicitly in remote/headless launches as well.
+            View navigationDock = findViewById(R.id.main_navigation_dock);
+            if (navigationDock != null) {
+                navigationDock.setVisibility(View.GONE);
+            }
+        }
+        if (MirrorSessionNotification.isStopAction(getIntent())) {
+            showMainView(true);
+            first_time = true;
+            setIntent(new Intent(this, MainActivity.class));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = this::handleBackPressed;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, backInvokedCallback);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (MirrorSessionNotification.isStopAction(intent)) {
+            showMainView(true);
+            first_time = true;
+            setIntent(new Intent(this, MainActivity.class));
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == MirrorSessionNotification.REQUEST_PERMISSION
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                && serviceBound && !first_time) {
+            MirrorSessionNotification.show(this, serverAdr);
         }
     }
 
@@ -321,10 +405,42 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         // find view by id
         ScrollView scrollView = findViewById(R.id.main_scroll_view);
         Button startButton = findViewById(R.id.button_start);
+        Button qrPairingButton = findViewById(R.id.button_wireless_qr);
+        if (qrPairingButton != null) {
+            qrPairingButton.setOnClickListener(v -> {
+                if (Build.VERSION.SDK_INT < 26) {
+                    Toast.makeText(this, R.string.qr_requires_android_8, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new WirelessQrPairingDialog(this, endpoint -> {
+                    EditText hostEdit = findViewById(R.id.editText_server_host);
+                    Button connectButton = findViewById(R.id.button_start);
+                    if (hostEdit != null && connectButton != null) {
+                        hostEdit.setText(endpoint);
+                        connectButton.performClick();
+                    }
+                }).show();
+            });
+        }
+
         TextView btnMoreSettings = findViewById(R.id.btn_more_settings);
         LinearLayout layoutMoreSettings = findViewById(R.id.layout_more_settings);
 
         sendCommands = new SendCommands();
+
+        Button devicesButton = findViewById(R.id.button_devices);
+        if (devicesButton != null) devicesButton.setOnClickListener(v -> startActivity(new Intent(this, DeviceManagerActivity.class)));
+        View navHome = findViewById(R.id.nav_home);
+        View navDevices = findViewById(R.id.nav_devices);
+        View navSettings = findViewById(R.id.nav_settings);
+        if (navHome != null) navHome.setOnClickListener(v -> {
+            ScrollView home = findViewById(R.id.main_scroll_view);
+            if (home != null) home.smoothScrollTo(0, 0);
+        });
+        if (navDevices != null) navDevices.setOnClickListener(v ->
+                startActivity(new Intent(this, DeviceManagerActivity.class)));
+        if (navSettings != null) navSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, SettingActivity.class)));
 
         startButton.setOnClickListener(v -> {
             stopStatusMonitor();
@@ -399,6 +515,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         });
 
         get_saved_preferences();
+        applySavedDeviceSettings();
 
         EditText editText = findViewById(R.id.editText_server_host);
 
@@ -431,6 +548,11 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         });
 
         startStatusMonitor();
+        if (getIntent() != null && getIntent().getBooleanExtra(DeviceManagerActivity.EXTRA_AUTO_CONNECT, false)) {
+            getIntent().removeExtra(DeviceManagerActivity.EXTRA_AUTO_CONNECT);
+            Button autoStart = findViewById(R.id.button_start);
+            if (autoStart != null) autoStart.post(autoStart::performClick);
+        }
 
         // 无头模式，实际上要隐藏掉所有控件，否则会被显示出 ip 地址
         if (headlessMode) {
@@ -851,6 +973,21 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         delayControl = getResources().getIntArray(R.array.options_delay_values)[delayControlSpinner.getSelectedItemPosition()];
         videoEncoder = encoderEdit.getText() == null ? "" : encoderEdit.getText().toString().trim();
         PreUtils.put(context, Constant.PREFERENCE_VIDEO_ENCODER, videoEncoder);
+
+        pendingDeviceSettings = buildDeviceSettings();
+        String selectedId = getIntent() == null ? "" : getIntent().getStringExtra(DeviceManagerActivity.EXTRA_DEVICE_ID);
+        if (!TextUtils.isEmpty(selectedId)) SavedDeviceStore.updateSettings(context, selectedId, pendingDeviceSettings);
+
+        // Record both the selected UI values and the final values passed to the server.
+        SessionLog.i("Applied config resolution=" + resolutionValue
+                + " auto=" + autoResolutionEnabled
+                + " maxSize=" + Math.max(screenHeight, screenWidth)
+                + " bitrate=" + videoBitrate
+                + " codec=" + videoCodec
+                + " fps=" + videoFrameRate
+                + " delay=" + delayControl
+                + " encoder=" + (TextUtils.isEmpty(videoEncoder) ? "<default>" : videoEncoder)
+                + " audio=" + audioEnableSwitch.isChecked());
     }
 
     private String[] getHistoryList() {
@@ -1037,6 +1174,97 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         bindMirrorSurfaceHolder();
         setupNavBar();
         linearLayout = findViewById(R.id.container1);
+        setupMirrorExitControls();
+    }
+
+    private void setupMirrorExitControls() {
+        View handle = findViewById(R.id.mirror_exit_handle);
+        View exit = findViewById(R.id.mirror_exit_action);
+        if (handle == null) return;
+        if (exit != null) exit.setVisibility(View.GONE);
+        handle.setContentDescription(getString(R.string.mirror_exit_menu));
+        handle.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(MainActivity.this, handle);
+            menu.getMenu().add(0, 1, 0, R.string.mirror_keyboard)
+                    .setOnMenuItemClickListener(item -> {
+                        showRemoteInputDialog(false);
+                        return true;
+                    });
+            menu.getMenu().add(0, 2, 1, R.string.mirror_enter_pin)
+                    .setOnMenuItemClickListener(item -> {
+                        showRemoteInputDialog(true);
+                        return true;
+                    });
+            menu.getMenu().add(0, 3, 2, R.string.mirror_notification_stop)
+                    .setOnMenuItemClickListener(item -> {
+                        showMainView(true);
+                        first_time = true;
+                        return true;
+                    });
+            menu.show();
+        });
+    }
+
+    /**
+     * Opens the Moto's local IME. Text is sent only after explicit confirmation;
+     * the temporary field is never persisted or written to diagnostics.
+     */
+    private void showRemoteInputDialog(boolean pinMode) {
+        Scrcpy activeScrcpy = scrcpy;
+        if (!serviceBound || activeScrcpy == null
+                || (!activeScrcpy.check_socket_connection() && !EngineManager.isOfficialSelected(this))) {
+            Toast.makeText(this, R.string.mirror_keyboard_unavailable, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        EditText input = new EditText(this);
+        input.setInputType(pinMode
+                ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setSingleLine(pinMode);
+        input.setMaxLines(pinMode ? 1 : 4);
+        input.setSelectAllOnFocus(false);
+        input.setHint(pinMode ? R.string.mirror_pin_hint : R.string.mirror_keyboard_hint);
+        input.setPadding(24, 16, 24, 16);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(pinMode ? R.string.mirror_pin_title : R.string.mirror_keyboard_title)
+                .setView(input)
+                .setNegativeButton(R.string.cancel, (d, which) -> input.setText(""))
+                .setPositiveButton(R.string.mirror_keyboard_send, null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setSoftInputMode(
+                        WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            input.requestFocus();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String value = input.getText().toString();
+                if (value.isEmpty()) {
+                    input.setError(getString(R.string.mirror_keyboard_empty));
+                    return;
+                }
+                if (value.length() > 2048) {
+                    input.setError(getString(R.string.mirror_text_too_long));
+                    return;
+                }
+                if (pinMode && !value.matches("[0-9]{4,16}")) {
+                    input.setError(getString(R.string.mirror_pin_invalid));
+                    return;
+                }
+                Scrcpy current = scrcpy;
+                if (!serviceBound || current == null || !current.sendText(value)) {
+                    Toast.makeText(MainActivity.this, R.string.mirror_keyboard_send_failed,
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                input.setText("");
+                dialog.dismiss();
+            });
+        });
+        dialog.show();
     }
 
     @Override
@@ -1068,7 +1296,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private void start_Scrcpy_service() {
         Intent intent = new Intent(this, Scrcpy.class);
         startService(intent);
-        bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
+        serviceBinding = bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
     }
 
     @Override
@@ -1100,6 +1328,19 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backInvokedCallback);
             backInvokedCallback = null;
+        }
+        if (isFinishing()) {
+            if (scrcpy != null) {
+                scrcpy.StopService();
+                scrcpy = null;
+            } else if (serviceBinding) {
+                stopService(new Intent(this, Scrcpy.class));
+            }
+            if (serviceBinding || serviceBound) {
+                try { unbindService(serviceConnection); } catch (Exception ignored) { }
+                serviceBinding = false;
+                serviceBound = false;
+            }
         }
         super.onDestroy();
         if (usbAdb != null) {
@@ -1158,6 +1399,11 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     @Override
     protected void onResume() {
         super.onResume();
+        if (PreUtils.get(this, "keep_screen_on", false)) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(usbPermissionReceiver, new IntentFilter(ACTION_USB_PERMISSION),
@@ -1205,7 +1451,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
 
     private void handleBackPressed() {
         if (timestamp == 0) {
-            if (serviceBound) {
+            if (serviceBound || serviceBinding) {
                 timestamp = SystemClock.uptimeMillis();
                 Toast.makeText(context, "Press again to exit", Toast.LENGTH_SHORT).show();
             } else {
@@ -1213,9 +1459,9 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             }
         } else {
             long now = SystemClock.uptimeMillis();
-            if (now < timestamp + 1000) {
+            if (now < timestamp + 2000) {
                 timestamp = 0;
-                if (serviceBound) {
+                if (serviceBound || serviceBinding) {
                     showMainView(true);
                     first_time = true;
                 } else {
@@ -1322,6 +1568,37 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             String serverHost = serverInfo[0];
             int serverPort = Integer.parseInt(serverInfo[1]);
             int localForwardPort = Scrcpy.LOCAL_FORWART_PORT;
+            this.serverAdr = serverAdr;
+
+            if (EngineManager.isOfficialSelected(this)) {
+                Progress.showDialog(MainActivity.this, getString(R.string.please_wait));
+                ThreadUtils.workPost(() -> {
+                    boolean online = AdbHelper.isDeviceOnline(App.mContext, serverHost, serverPort);
+                    if (online && autoResolutionEnabled) {
+                        ResolutionHelper.AutoResolution autoResolution =
+                                ResolutionHelper.computeAuto(context, serverAdr);
+                        screenWidth = autoResolution.displayWidth;
+                        screenHeight = autoResolution.displayHeight;
+                        resolutionLimitSource = autoResolution.limitSource;
+                        ThreadUtils.post(() -> updateResolutionInfoText(
+                                formatResolutionMessage(autoResolution, false)));
+                    }
+                    ThreadUtils.post(() -> {
+                        Progress.closeDialog();
+                        if (!online) {
+                            Toast.makeText(context, R.string.network_adb_connection_failed,
+                                    Toast.LENGTH_LONG).show();
+                            startStatusMonitor();
+                            connectExitExt();
+                            return;
+                        }
+                        SessionLog.i("Starting Genymobile engine " + EngineManager.selectedOfficialTag(this)
+                                + " device=" + serverHost + ":" + serverPort);
+                        start_screen_copy_magic();
+                    });
+                });
+                return;
+            }
 
             Progress.showDialog(MainActivity.this, getString(R.string.please_wait));
             ThreadUtils.workPost(() -> {
@@ -1609,11 +1886,98 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         });
     }
 
+
+    private org.json.JSONObject buildDeviceSettings() {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("resolution", ((Spinner)findViewById(R.id.spinner_video_resolution)).getSelectedItemPosition());
+            o.put("bitrate", ((Spinner)findViewById(R.id.spinner_video_bitrate)).getSelectedItemPosition());
+            o.put("codec", ((Spinner)findViewById(R.id.spinner_video_codec)).getSelectedItemPosition());
+            o.put("fps", ((Spinner)findViewById(R.id.spinner_video_fps)).getSelectedItemPosition());
+            o.put("delay", ((Spinner)findViewById(R.id.delay_control_spinner)).getSelectedItemPosition());
+            o.put("encoder", ((EditText)findViewById(R.id.editText_video_encoder)).getText().toString());
+            o.put("view_only", ((Switch)findViewById(R.id.switch0)).isChecked());
+            o.put("nav_button", ((Switch)findViewById(R.id.switch1)).isChecked());
+            o.put("audio", ((Switch)findViewById(R.id.switch_audio_enable)).isChecked());
+        } catch (Exception e) { Log.w("KiwaMirror", "Could not read device settings", e); }
+        return o;
+    }
+
+    private void applySavedDeviceSettings() {
+        Intent i=getIntent(); if(i==null)return;
+        String id=i.getStringExtra(DeviceManagerActivity.EXTRA_DEVICE_ID); if(TextUtils.isEmpty(id))return;
+        org.json.JSONObject d=SavedDeviceStore.find(this,id); if(d==null)return;
+        EditText host=findViewById(R.id.editText_server_host); if(host!=null)host.setText(id);
+        org.json.JSONObject s=d.optJSONObject("settings"); if(s==null)return;
+        selectSavedSpinner(R.id.spinner_video_resolution,s.optInt("resolution",0));
+        selectSavedSpinner(R.id.spinner_video_bitrate,s.optInt("bitrate",0));
+        selectSavedSpinner(R.id.spinner_video_codec,s.optInt("codec",0));
+        selectSavedSpinner(R.id.spinner_video_fps,s.optInt("fps",0));
+        selectSavedSpinner(R.id.delay_control_spinner,s.optInt("delay",0));
+        EditText encoder=findViewById(R.id.editText_video_encoder);if(encoder!=null)encoder.setText(s.optString("encoder",""));
+        Switch viewOnly=findViewById(R.id.switch0),nav=findViewById(R.id.switch1),audio=findViewById(R.id.switch_audio_enable);
+        if(viewOnly!=null)viewOnly.setChecked(s.optBoolean("view_only",false));
+        if(nav!=null)nav.setChecked(s.optBoolean("nav_button",false));
+        if(audio!=null)audio.setChecked(s.optBoolean("audio",true));
+        LinearLayout more=findViewById(R.id.layout_more_settings);TextView moreButton=findViewById(R.id.btn_more_settings);
+        if(more!=null&&moreButton!=null&&(!s.optString("encoder","").isEmpty()||s.optInt("codec",0)!=0||s.optInt("fps",0)!=0)){
+            more.setVisibility(View.VISIBLE);moreButton.setText(R.string.collapse_settings);
+        }
+    }
+
+    private void selectSavedSpinner(int id,int position) {
+        Spinner spinner=findViewById(id);
+        if(spinner!=null&&spinner.getAdapter()!=null&&spinner.getAdapter().getCount()>0)
+            spinner.setSelection(Math.max(0,Math.min(position,spinner.getAdapter().getCount()-1)));
+    }
+
+    private void saveConnectedDevice() {
+        if(headlessMode||TextUtils.isEmpty(serverAdr)||UsbShellCompat.isUsbSelection(serverAdr))return;
+        final String id=serverAdr.trim();
+        final org.json.JSONObject settings;
+        try {
+            settings = new org.json.JSONObject(pendingDeviceSettings.toString());
+        } catch (org.json.JSONException e) {
+            Log.w("KiwaMirror", "Could not copy applied device settings", e);
+            return;
+        }
+        ThreadUtils.workPost(()->{
+            String model="",manufacturer="";
+            try {
+                model=AdbHelper.adbCmd(App.mContext,"-s",id,"shell","getprop","ro.product.model").trim();
+                manufacturer=AdbHelper.adbCmd(App.mContext,"-s",id,"shell","getprop","ro.product.manufacturer").trim();
+            } catch(Exception e){Log.w("KiwaMirror","Could not read connected device model",e);}
+            final String m=model, maker=manufacturer;
+            ThreadUtils.post(()->{
+                SavedDeviceStore.saveConnected(this,id,m,maker,settings);
+                captureDeviceThumbnail(id);
+            });
+        });
+    }
+
+    private void captureDeviceThumbnail(String id) {
+        if(Build.VERSION.SDK_INT<Build.VERSION_CODES.N||surfaceView==null||!surfaceView.getHolder().getSurface().isValid())return;
+        Bitmap bitmap=Bitmap.createBitmap(320,180,Bitmap.Config.ARGB_8888);
+        PixelCopy.request(surfaceView,bitmap,result->{
+            if(result!=PixelCopy.SUCCESS){bitmap.recycle();return;}
+            File dir=new File(getFilesDir(),"device_thumbnails");
+            if(!dir.exists()&&!dir.mkdirs()){bitmap.recycle();return;}
+            File target=new File(dir,Integer.toHexString(id.hashCode())+".png");
+            try(FileOutputStream out=new FileOutputStream(target)){
+                bitmap.compress(Bitmap.CompressFormat.PNG,90,out);
+                SavedDeviceStore.updateThumbnail(this,id,target.getAbsolutePath());
+            }catch(Exception e){Log.w("KiwaMirror","Could not save thumbnail",e);}
+            finally{bitmap.recycle();}
+        },new Handler(Looper.getMainLooper()));
+    }
+
     /**
      * 连接成功了，而且成功的显示了画面出来
      */
     protected void connectSuccessExt() {
         Dialog.closeDialogs();
+        saveConnectedDevice();
+        MirrorSessionNotification.requestOrShow(this, serverAdr);
         if (autoResolutionEnabled && resolutionLimitSource != null) {
             Toast.makeText(context, formatActiveStreamResolutionMessage(), Toast.LENGTH_LONG).show();
         }
@@ -1635,10 +1999,20 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         // 移除 adb server 中的端口转发（WiFi 连接创建的 tcp:7008 → tcp:7007），
         // 否则该 forward 会持续占用 7008 端口，之后用 USB 连接会报
         // "bind failed: address already in use"
-        try {
-            AdbHelper.adbCmd(App.mContext, "forward", "--remove-all");
-        } catch (Exception ignored) {
-        }
+        final String addressToClean = serverAdr;
+        ThreadUtils.workPost(() -> {
+            try {
+                // ADB forward removal may wait on the ADB transport; keep it off
+                // the UI thread and remove only this device's forwarding rule.
+                if (!TextUtils.isEmpty(addressToClean)
+                        && !UsbShellCompat.isUsbSelection(addressToClean)) {
+                    AdbHelper.adbCmd(App.mContext, "-s", addressToClean,
+                            "forward", "--remove", "tcp:" + Scrcpy.LOCAL_FORWART_PORT);
+                }
+            } catch (Exception e) {
+                Log.w("Scrcpy", "Could not remove ADB forward during disconnect", e);
+            }
+        });
         if (headlessMode && !resumeScrcpy && !result_of_Rotation) {
             if (!userDisconnect) {
                 Dialog.displayDialog(this, getString(R.string.connect_faild),

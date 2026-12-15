@@ -74,12 +74,12 @@ public class AudioEncoder {
             capture.start();
             do {
                 MediaCodec codec = createCodec();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    codec.setCallback(new EncoderCallback(codec, outputStream), new Handler(mediaCodecThread.getLooper()));
-                }
-                configure(codec, format);
-
                 try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        codec.setCallback(new EncoderCallback(codec, outputStream), new Handler(mediaCodecThread.getLooper()));
+                    }
+                    configure(codec, format);
+                    runStatus = 1;
                     codec.start();
                     alive = waitEnd();
                     errorCount = 0;
@@ -94,9 +94,9 @@ public class AudioEncoder {
                     alive = true;
                 } finally {
                     Log.d("ScreenCapture", "帧处理 finally 退出了");
-                    codec.stop();
+                    try { codec.stop(); } catch (Exception ignored) { }
                     // destroyDisplay(display);
-                    codec.release();
+                    try { codec.release(); } catch (Exception ignored) { }
                 }
             } while (alive);
         } finally {
@@ -123,13 +123,14 @@ public class AudioEncoder {
     @SuppressLint("NewApi")
     private boolean waitEnd() throws IOException {
 
-        runStatus = 1;
-
         synchronized (lock) {
-            try {
-                lock.wait();
-            } catch (InterruptedException e) {
-                e.printStackTrace();
+            while (runStatus == 1) {
+                try {
+                    lock.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Audio encoder interrupted", e);
+                }
             }
         }
 
@@ -152,9 +153,9 @@ public class AudioEncoder {
     }
 
     private void end(int status) {
-        runStatus = status;
         synchronized (lock) {
-            lock.notify();
+            if (runStatus == 1) runStatus = status;
+            lock.notifyAll();
         }
     }
 
@@ -181,7 +182,7 @@ public class AudioEncoder {
                 int r = capture.read(buffer, bufferInfo);
                 if (r <= 0) {
                     Ln.w("Could not read audio: " + r);
-                    end();
+                    end(r < 0 ? 3 : 2);
                     return;
                 }
                 mediaCodec.queueInputBuffer(index, bufferInfo.offset, bufferInfo.size, bufferInfo.presentationTimeUs, bufferInfo.flags);
@@ -219,8 +220,8 @@ public class AudioEncoder {
                         try {
                             outputStream.write(packet.toByteArray());
                         } catch (IOException e) {
-                            Ln.e("output stream write faild");
-                            end();
+                            Ln.e("Audio transport write failed; stopping audio encoder", e);
+                            end(3); // A broken transport is fatal; do not restart the encoder on a dead socket.
                         }
                     }
 
@@ -235,7 +236,7 @@ public class AudioEncoder {
         @Override
         public void onError(MediaCodec codec, MediaCodec.CodecException e) {
             Ln.e("MediaCodec error", e);
-            end();
+            end(3);
         }
 
         @Override

@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import org.client.scrcpy.App;
+import org.client.scrcpy.BuildConfig;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -18,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class AdbHelper {
 
@@ -32,13 +34,17 @@ public class AdbHelper {
     /**
      * If the mobile device enters a deep sleep state for an extended period,
      * the ADB process will become unresponsive
-     * the connection via port 5137 can no longer be re-established,
+     * the connection via this build's configured ADB server port can no longer be re-established,
      * and the process must be terminated.
      * <p>
      * 强杀 adb 进程，长时间休眠后，无法自动唤醒
      */
     public static void killAdbProccess() {
-        ExecUtil.execCommend("pkill adb");
+        // Kill only this app variant's ADB server; pkill adb would also stop
+        // another installed variant that is using a different server port.
+        if (App.mContext != null) {
+            adbCmd(App.mContext, false, "kill-server");
+        }
     }
 
     public static void restartAdb() {
@@ -157,15 +163,26 @@ public class AdbHelper {
             return false;
         }
         String serial = host + ":" + port;
-        if (listedAsOnline(adbCmd(mContext, "devices"), serial)) {
-            return true;
-        }
-        boolean connectFinished = executeWithTimeout(() -> adbCmd(mContext, "connect", serial),
-                4, TimeUnit.SECONDS);
-        if (!connectFinished) {
+        AtomicReference<String> devices = new AtomicReference<>("");
+        if (!executeWithTimeout(() -> devices.set(adbCmd(mContext, "devices")),
+                6, TimeUnit.SECONDS)) {
             return false;
         }
-        return listedAsOnline(adbCmd(mContext, "devices"), serial);
+        if (listedAsOnline(devices.get(), serial)) {
+            return true;
+        }
+
+        if (!executeWithTimeout(() -> adbCmd(mContext, "connect", serial),
+                8, TimeUnit.SECONDS)) {
+            return false;
+        }
+
+        devices.set("");
+        if (!executeWithTimeout(() -> devices.set(adbCmd(mContext, "devices")),
+                6, TimeUnit.SECONDS)) {
+            return false;
+        }
+        return listedAsOnline(devices.get(), serial);
     }
 
     private static boolean listedAsOnline(String devicesOutput, String serial) {
@@ -190,6 +207,28 @@ public class AdbHelper {
         return adbCmd(mContext, true, cmd);
     }
 
+    /** Execute ADB while preserving both stdout and stderr for long-running server diagnostics. */
+    public static int adbCmdWithListener(Context mContext, ExecUtil.AdbOutputListener listener, String... cmd) {
+        if (mContext == null || cmd == null) {
+            if (listener != null) {
+                listener.onLine("ADB context or command is missing", true);
+                listener.onComplete(-1);
+            }
+            return -1;
+        }
+        String[] cmds = new String[cmd.length + 1];
+        cmds[0] = mContext.getApplicationInfo().nativeLibraryDir + "/libadb.so";
+        System.arraycopy(cmd, 0, cmds, 1, cmd.length);
+        HashMap<String, String> env = new HashMap<>();
+        env.put("HOME", mContext.getFilesDir().getAbsolutePath());
+        env.put("TMPDIR", mContext.getCacheDir().getAbsolutePath());
+        env.put("ANDROID_ADB_SERVER_PORT", String.valueOf(BuildConfig.ADB_SERVER_PORT));
+        File keyDir = new File(mContext.getFilesDir().getAbsolutePath(), ".android");
+        env.put("ADB_VENDOR_KEYS", keyDir.getAbsolutePath());
+        genKeyFile(mContext);
+        return ExecUtil.execAdbWithListener(cmds, env, mContext.getFilesDir(), listener);
+    }
+
     private static String adbCmd(Context mContext, boolean checkKeyFile, String... cmd) {
         if (cmd == null) {
             return "";
@@ -201,7 +240,7 @@ public class AdbHelper {
         HashMap<String, String> env = new HashMap<>();
         env.put("HOME", mContext.getFilesDir().getAbsolutePath());
         env.put("TMPDIR", mContext.getCacheDir().getAbsolutePath());
-        env.put("ANDROID_ADB_SERVER_PORT", "5137");
+        env.put("ANDROID_ADB_SERVER_PORT", String.valueOf(BuildConfig.ADB_SERVER_PORT));
         // 尝试使用可构建的 adb 二进制文件
         // https://github.com/lzhiyong/android-sdk-tools
         // 此工具需要设置 $ADB_VENDOR_KEYS
@@ -262,7 +301,7 @@ public class AdbHelper {
             HashMap<String, String> env = new HashMap<>();
             env.put("HOME", mContext.getFilesDir().getAbsolutePath());
             env.put("TMPDIR", mContext.getCacheDir().getAbsolutePath());
-            env.put("ANDROID_ADB_SERVER_PORT", "5137");
+            env.put("ANDROID_ADB_SERVER_PORT", String.valueOf(BuildConfig.ADB_SERVER_PORT));
             File keyDir = new File(mContext.getFilesDir().getAbsolutePath(), ".android");
             env.put("ADB_VENDOR_KEYS", keyDir.getAbsolutePath());
 
@@ -272,26 +311,55 @@ public class AdbHelper {
         });
     }
 
+    /**
+     * Parse a shell-like command line without invoking a shell.
+     * Supports single/double quoted arguments, whitespace inside quotes,
+     * escaped characters, and empty quoted arguments.
+     */
     public static java.util.List<String> parseCommandArgs(String cmd) {
         java.util.List<String> args = new java.util.ArrayList<>();
-        boolean inQuotes = false;
+        if (cmd == null || cmd.isEmpty()) return args;
+
         StringBuilder current = new StringBuilder();
+        char quote = 0;
+        boolean escaping = false;
+        boolean tokenStarted = false;
+
         for (int i = 0; i < cmd.length(); i++) {
             char c = cmd.charAt(i);
-            if (c == '\"' || c == '\'') {
-                inQuotes = !inQuotes;
-            } else if (Character.isWhitespace(c) && !inQuotes) {
-                if (current.length() > 0) {
+            if (escaping) {
+                current.append(c);
+                escaping = false;
+                tokenStarted = true;
+                continue;
+            }
+            if (c == '\\' && quote != '\'') {
+                escaping = true;
+                tokenStarted = true;
+                continue;
+            }
+            if (quote != 0) {
+                if (c == quote) quote = 0;
+                else current.append(c);
+                tokenStarted = true;
+                continue;
+            }
+            if (c == '\'' || c == '"') {
+                quote = c;
+                tokenStarted = true;
+            } else if (Character.isWhitespace(c)) {
+                if (tokenStarted) {
                     args.add(current.toString());
                     current.setLength(0);
+                    tokenStarted = false;
                 }
             } else {
                 current.append(c);
+                tokenStarted = true;
             }
         }
-        if (current.length() > 0) {
-            args.add(current.toString());
-        }
+        if (escaping) current.append('\\');
+        if (tokenStarted) args.add(current.toString());
         return args;
     }
 
@@ -306,18 +374,30 @@ public class AdbHelper {
     }
 
     public static void writeAssetsJarServer(Context context) {
-        Log.d("Scrcpy", "File scrcpy-server.jar try write");
+        Log.d("Scrcpy", "Preparing selected KiwaMirror server engine");
         File jarFile = getServerJarFile(context);
-        try (InputStream inputStream = context.getAssets().open("scrcpy-server.jar");
+        File selected = org.client.scrcpy.EngineManager.getSelectedServerJar(context);
+        try (InputStream inputStream = selected != null
+                    ? new java.io.FileInputStream(selected)
+                    : context.getAssets().open("scrcpy-server.jar");
              FileOutputStream outputStream = new FileOutputStream(jarFile)) {
             byte[] buffer = new byte[8192];
             int length;
-            while ((length = inputStream.read(buffer)) != -1) {
-                outputStream.write(buffer, 0, length);
-            }
+            while ((length = inputStream.read(buffer)) != -1) outputStream.write(buffer, 0, length);
             outputStream.flush();
+            Log.i("Scrcpy", "Server engine source=" + (selected == null ? "bundled" : selected.getParent()));
         } catch (IOException e) {
-            Log.e("Scrcpy", "File scrcpy-server.jar write failed", e);
+            Log.e("Scrcpy", "Selected server unavailable; using bundled fallback", e);
+            if (selected != null) {
+                try (InputStream inputStream = context.getAssets().open("scrcpy-server.jar");
+                     FileOutputStream outputStream = new FileOutputStream(jarFile)) {
+                    byte[] buffer = new byte[8192]; int length;
+                    while ((length = inputStream.read(buffer)) != -1) outputStream.write(buffer, 0, length);
+                    outputStream.flush();
+                } catch (IOException fallback) {
+                    Log.e("Scrcpy", "Bundled server fallback failed", fallback);
+                }
+            }
         }
     }
 

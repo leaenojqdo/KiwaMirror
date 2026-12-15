@@ -17,6 +17,7 @@ import org.client.scrcpy.model.CommandPacket;
 import org.client.scrcpy.model.ControlPacket;
 import org.client.scrcpy.model.MediaPacket;
 import org.client.scrcpy.model.VideoPacket;
+import org.client.scrcpy.utils.MediaPacketReader;
 import org.client.scrcpy.utils.Util;
 
 import java.io.DataInputStream;
@@ -24,9 +25,10 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.util.LinkedList;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -35,7 +37,7 @@ public class Scrcpy extends Service {
 
     public static final String LOCAL_IP = "127.0.0.1";
     // 本地画面转发占用的端口
-    public static final int LOCAL_FORWART_PORT = 7008;
+    public static final int LOCAL_FORWART_PORT = BuildConfig.SCRCPY_LOCAL_FORWARD_PORT;
 
     public static final int DEFAULT_ADB_PORT = 5555;
     private String serverHost;
@@ -44,24 +46,26 @@ public class Scrcpy extends Service {
     private int screenWidth;
     private int screenHeight;
 
-    private final Queue<byte[]> event = new LinkedList<byte[]>();
+    private final Queue<byte[]> event = new ConcurrentLinkedQueue<byte[]>();
     // private byte[] event = null;
     private VideoDecoder videoDecoder;
     private AudioDecoder audioDecoder;
+    private volatile GenymobileSession genymobileSession;
     private final AtomicBoolean updateAvailable = new AtomicBoolean(false);
     private final IBinder mBinder = new MyServiceBinder();
-    private boolean first_time = true;
+    private volatile boolean first_time = true;
 
     private final AtomicBoolean LetServceRunning = new AtomicBoolean(true);
     private ServiceCallbacks serviceCallbacks;
     private final int[] remote_dev_resolution = new int[2];
     private final int[] remote_video_resolution = new int[2];
-    private boolean socket_status = false;
+    private volatile boolean socket_status = false;
+    private volatile boolean connectionFailed = false;
 
     private String videoMimeType = "video/avc";
 
-    private DataInputStream socketInputStream = null;
-    private DataOutputStream socketOutputStream = null;
+    private volatile DataInputStream socketInputStream = null;
+    private volatile DataOutputStream socketOutputStream = null;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -79,6 +83,11 @@ public class Scrcpy extends Service {
             this.surface = NewSurface;
         }
 
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.setSurface(NewSurface);
+            return;
+        }
         if (videoDecoder != null) {
             videoDecoder.start();
         }
@@ -122,7 +131,62 @@ public class Scrcpy extends Service {
         start(surface, serverAdr, screenHeight, screenWidth, delay, enableAudio, Options.CODEC_H264);
     }
 
+    public void start(Surface surface, String serverAdr, int screenHeight, int screenWidth,
+                      int delay, boolean enableAudio, String videoCodec,
+                      String remoteSerial, int bitRate, int maxFps) {
+        if (EngineManager.isOfficialSelected(this)) {
+            connectionFailed = false;
+            socket_status = false;
+            String[] localInfo = Util.getServerHostAndPort(serverAdr);
+            this.serverHost = localInfo[0];
+            this.serverPort = Integer.parseInt(localInfo[1]);
+            this.screenHeight = screenHeight;
+            this.screenWidth = screenWidth;
+            this.surface = surface;
+            this.videoMimeType = Options.CODEC_H265.equalsIgnoreCase(videoCodec) ? "video/hevc" : "video/avc";
+            videoDecoder = new VideoDecoder();
+            audioDecoder = enableAudio ? new AudioDecoder() : null;
+            String selectedTag = EngineManager.selectedOfficialTag(this);
+            genymobileSession = new GenymobileSession(this, remoteSerial, selectedTag, videoCodec,
+                    serverPort, Math.max(screenHeight, screenWidth), bitRate, maxFps,
+                    enableAudio, surface, videoDecoder, audioDecoder, new GenymobileSession.Listener() {
+                private boolean deliveredInitialSize;
+                @Override public void onConnected(String name, int width, int height) {
+                    remote_dev_resolution[0] = width;
+                    remote_dev_resolution[1] = height;
+                    remote_video_resolution[0] = width;
+                    remote_video_resolution[1] = height;
+                    socket_status = true;
+                    Log.i("Scrcpy", "Genymobile engine connected device=" + name
+                            + " video=" + width + "x" + height + " tag=" + selectedTag);
+                }
+                @Override public void onSizeChanged(int width, int height) {
+                    remote_dev_resolution[0] = width;
+                    remote_dev_resolution[1] = height;
+                    remote_video_resolution[0] = width;
+                    remote_video_resolution[1] = height;
+                    if (deliveredInitialSize && serviceCallbacks != null) {
+                        serviceCallbacks.loadNewRotation();
+                    }
+                    deliveredInitialSize = true;
+                }
+                @Override public void onFailure(Throwable error) {
+                    boolean wasConnected = socket_status;
+                    socket_status = false;
+                    connectionFailed = true;
+                    Log.e("Scrcpy", "Genymobile session disconnected", error);
+                    if (wasConnected && serviceCallbacks != null) serviceCallbacks.errorDisconnect();
+                }
+            });
+            genymobileSession.start();
+            return;
+        }
+        start(surface, serverAdr, screenHeight, screenWidth, delay, enableAudio, videoCodec);
+    }
+
     public void start(Surface surface, String serverAdr, int screenHeight, int screenWidth, int delay, boolean enableAudio, String videoCodec) {
+        connectionFailed = false;
+        socket_status = false;
         String[] serverInfo = Util.getServerHostAndPort(serverAdr);
         this.serverHost = serverInfo[0];
         this.serverPort = Integer.parseInt(serverInfo[1]);
@@ -141,6 +205,11 @@ public class Scrcpy extends Service {
     }
 
     public void pause() {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.pause();
+            return;
+        }
         if (videoDecoder != null) {
             videoDecoder.stop();
         }
@@ -151,6 +220,11 @@ public class Scrcpy extends Service {
     }
 
     public void resume() {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.resume();
+            return;
+        }
         if (videoDecoder != null) {
             videoDecoder.start();
         }
@@ -166,15 +240,49 @@ public class Scrcpy extends Service {
         }
     }
 
+    private final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
+
     public void StopService() {
-        LetServceRunning.set(false);
-        if (videoDecoder != null) {
-            videoDecoder.stop();
-        }
-        if (audioDecoder != null) {
-            audioDecoder.stop();
-        }
-        stopSelf();
+        if (!shutdownStarted.compareAndSet(false, true)) return;
+        Thread shutdownThread = new Thread(() -> {
+            LetServceRunning.set(false);
+            GenymobileSession official = genymobileSession;
+            genymobileSession = null;
+            if (official != null) {
+                try {
+                    official.stop();
+                } catch (Exception e) {
+                    Log.w("Scrcpy", "Could not stop official session cleanly", e);
+                }
+            }
+
+            DataOutputStream activeOutput = socketOutputStream;
+            if (activeOutput != null) {
+                try {
+                    synchronized (activeOutput) {
+                        activeOutput.write(CommandPacket.toArray(MediaPacket.Type.COMMAND,
+                                CommandPacket.CmdType.SERVER_SHUTDOWN, new byte[0]));
+                        activeOutput.flush();
+                    }
+                } catch (IOException e) {
+                    Log.w("Scrcpy", "Could not send server shutdown command", e);
+                }
+            }
+            closeQuietly(socketInputStream);
+            closeQuietly(socketOutputStream);
+            socketInputStream = null;
+            socketOutputStream = null;
+            if (videoDecoder != null) {
+                videoDecoder.stop();
+                videoDecoder = null;
+            }
+            if (audioDecoder != null) {
+                audioDecoder.stop();
+                audioDecoder = null;
+            }
+            stopSelf();
+        }, "KiwaMirror-engine-shutdown");
+        shutdownThread.start();
     }
 
 
@@ -200,7 +308,7 @@ public class Scrcpy extends Service {
                 int[] mapped = mapTouchToRemote(touch_event.getX(i), touch_event.getY(i),
                         displayW, displayH, remoteW, remoteH);
                 sendTouchEvent(touch_event.getAction(), touch_event.getButtonState(),
-                        mapped[0], mapped[1], currentPointerId);
+                        mapped[0], mapped[1], currentPointerId, touch_event.getPressure(i));
             }
         } else {
             int[] mapped = mapTouchToRemote(touch_event.getX(), touch_event.getY(),
@@ -212,7 +320,7 @@ public class Scrcpy extends Service {
                         + " video=" + remote_video_resolution[0] + "x" + remote_video_resolution[1]);
             }
             sendTouchEvent(touch_event.getAction(), touch_event.getButtonState(),
-                    mapped[0], mapped[1], pointerId);
+                    mapped[0], mapped[1], pointerId, touch_event.getPressure());
         }
         return true;
     }
@@ -247,7 +355,12 @@ public class Scrcpy extends Service {
         return new int[]{x, y};
     }
 
-    private void sendTouchEvent(int action, int buttonState, int x, int y, int pointerId) {
+    private void sendTouchEvent(int action, int buttonState, int x, int y, int pointerId, float pressure) {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.sendTouch(action & 0xff, pointerId, x, y, pressure, 0, buttonState);
+            return;
+        }
         // 为支持多点触控，将 pointid 添加到最末尾
         // TODO : 后续需要改造 event 传输方式
         int[] buf = new int[]{action, buttonState, x, y, pointerId};
@@ -298,7 +411,35 @@ public class Scrcpy extends Service {
         return socket_status;
     }
 
+    public boolean hasConnectionFailed() {
+        return connectionFailed;
+    }
+
+    private static final int TEXT_INPUT_MAGIC = 0x4B575458;
+
+    /** Queue UTF-8 text without logging or persisting its contents. */
+    public boolean sendText(String text) {
+        if (TextUtils.isEmpty(text) || text.length() > 2048) return false;
+        byte[] payload = text.getBytes(StandardCharsets.UTF_8);
+        if (payload.length == 0 || payload.length > 4096) return false;
+        GenymobileSession official = genymobileSession;
+        if (official != null) return official.sendText(text);
+        if (!LetServceRunning.get()) return false;
+        byte[] packet = new byte[4 + payload.length];
+        packet[0] = (byte) (TEXT_INPUT_MAGIC >>> 24);
+        packet[1] = (byte) (TEXT_INPUT_MAGIC >>> 16);
+        packet[2] = (byte) (TEXT_INPUT_MAGIC >>> 8);
+        packet[3] = (byte) TEXT_INPUT_MAGIC;
+        System.arraycopy(payload, 0, packet, 4, payload.length);
+        return LetServceRunning.get() && event.offer(packet);
+    }
+
     public void sendKeyevent(int keycode) {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.sendKeyPress(keycode);
+            return;
+        }
         int[] buf = new int[]{keycode};
 
         final byte[] array = new byte[buf.length * 4];   // https://stackoverflow.com/questions/2183240/java-integer-to-byte-array
@@ -328,47 +469,34 @@ public class Scrcpy extends Service {
         DataInputStream dataInputStream = null;
         DataOutputStream dataOutputStream = null;
         Socket socket = null;
-        boolean firstConnect = true;
-        int attempts = 50;
+        int attempts = 8;
         while (attempts > 0 && LetServceRunning.get()) {
             try {
                 Log.e("Scrcpy", "Connecting to " + LOCAL_IP);
                 // socket = new Socket(ip, port);
                 socket = new Socket();
                 socket.connect(new InetSocketAddress(ip, port), 5000); //设置超时5000毫秒
+                socket.setTcpNoDelay(true);
+                socket.setKeepAlive(true);
+                socket.setSoTimeout(10000); // Allow slower Wi-Fi frame delivery without hiding a stalled partial packet.
                 if (!LetServceRunning.get()) {
                     return;
                 }
 
                 Log.e("Scrcpy", "Connecting to " + LOCAL_IP + " success");
 
-                // Il server accetta una sola connessione: non chiudere il primo socket troppo presto.
-                // ADB forward può risultare "connected" prima che app_process sia in listen.
-                int waitResolutionCount;
-                if (firstConnect) {
-                    firstConnect = false;
-                    attempts = 8;
-                    waitResolutionCount = 50; // 5s sul primo tentativo
-                } else {
-                    waitResolutionCount = 20; // 2s sui retry
-                }
+                // ADB forward may report connected before app_process has finished listening.
+                // Keep the socket for the bounded handshake read below.
                 dataInputStream = new DataInputStream(socket.getInputStream());
-                while (dataInputStream.available() <= 0 && waitResolutionCount > 0) {
-                    waitResolutionCount--;
-                    try {
-                        Thread.sleep(100);
-                    } catch (InterruptedException ignore) {
-                    }
-                }
-                if (dataInputStream.available() <= 0) {
-                    throw new IOException("can't read socket Resolution : " + attempts);
-                }
-
-
                 dataOutputStream = new DataOutputStream(socket.getOutputStream());
-                attempts = 0;
+                // SocketInputStream.available() is not a reliable readiness test: it may
+                // return zero while the peer is already sending the fixed-size handshake.
+                // Read the complete handshake with a bounded timeout instead of discarding
+                // a healthy first connection and making the server accept a second one.
+                socket.setSoTimeout(15000);
                 byte[] buf = new byte[16];
-                dataInputStream.readFully(buf, 0, 16);
+                dataInputStream.readFully(buf, 0, buf.length);
+                socket.setSoTimeout(30000); // tolerate long idle/static frames without false reconnects.
                 int[] handshake = new int[4];
                 for (int i = 0; i < handshake.length; i++) {
                     handshake[i] = (((int) (buf[i * 4]) << 24) & 0xFF000000) |
@@ -394,8 +522,9 @@ public class Scrcpy extends Service {
                 e.printStackTrace();
                 if (LetServceRunning.get()) {
                     attempts--;
-                    if (attempts < 0) {
+                    if (attempts <= 0) {
                         socket_status = false;
+                        connectionFailed = true;
 
                         if (serviceCallbacks != null) {
                             serviceCallbacks.errorDisconnect();
@@ -431,6 +560,7 @@ public class Scrcpy extends Service {
                         e.printStackTrace();
                     }
                 }
+                socket_status = false;
                 socketInputStream = null;
                 socketOutputStream = null;
                 // 清除事件队列
@@ -447,16 +577,25 @@ public class Scrcpy extends Service {
      * 请求关键帧
      */
     public boolean requestNewKeyFrame() throws IOException {
+        GenymobileSession official = genymobileSession;
+        if (official != null) {
+            official.resetVideo();
+            return true;
+        }
         if (LetServceRunning.get() && socketOutputStream != null) {
-            socketOutputStream.write(CommandPacket.toArray(MediaPacket.Type.COMMAND, CommandPacket.CmdType.VIDEO_NEW_KEY_FRAME, new byte[0]));
+            synchronized (socketOutputStream) {
+                socketOutputStream.write(CommandPacket.toArray(MediaPacket.Type.COMMAND, CommandPacket.CmdType.VIDEO_NEW_KEY_FRAME, new byte[0]));
+                socketOutputStream.flush();
+            }
             return true;
         }
         return false;
     }
 
-    private void loop(DataInputStream dataInputStream, DataOutputStream dataOutputStream, int delay) throws InterruptedException {
+    private void loop(DataInputStream dataInputStream, DataOutputStream dataOutputStream, int delay) throws IOException, InterruptedException {
         VideoPacket.StreamSettings streamSettings = null;
-        byte[] packetSize = new byte[4];
+        MediaPacketReader packetReader = new MediaPacketReader(dataInputStream);
+        packetReader.start();
 
         // 由于网络传输存在延迟，丢弃数据包计数
         long lastVideoOffset = 0;
@@ -467,6 +606,7 @@ public class Scrcpy extends Service {
         long lastKeyframeRequest = 0;
 
 
+        try {
         while (LetServceRunning.get()) {
             boolean waitEvent = true;
             try {
@@ -480,14 +620,11 @@ public class Scrcpy extends Service {
                     waitEvent = false;
                     try {
                         byte[] data = ControlPacket.toArray(MediaPacket.Type.CONTROL, sendevent);
-                        dataOutputStream.write(data);
-                    } catch (IOException e) {
-                        e.printStackTrace();
-                        if (serviceCallbacks != null) {
-                            serviceCallbacks.errorDisconnect();
+                        synchronized (dataOutputStream) {
+                            dataOutputStream.write(data);
                         }
-                        LetServceRunning.set(false);
-                        break;
+                    } catch (IOException e) {
+                        throw e;
                     }
                     drained++;
                     if (drained >= 64) {
@@ -498,19 +635,14 @@ public class Scrcpy extends Service {
                     dataOutputStream.flush();
                 }
 
-                if (dataInputStream.available() > 0) {
-                    waitEvent = false;
-                    dataInputStream.readFully(packetSize, 0, 4);
-                    int size = ByteUtils.bytesToInt(packetSize);
-                    if (size > 4 * 1024 * 1024) {  // 如果单个数据包大于 4m ，直接断开连接
-                        if (serviceCallbacks != null) {
-                            serviceCallbacks.errorDisconnect();
-                        }
-                        LetServceRunning.set(false);
-                        return;
+                byte[] packet = packetReader.poll();
+                if (packet == null) {
+                    IOException readerFailure = packetReader.getFailure();
+                    if (readerFailure != null) {
+                        throw readerFailure;
                     }
-                    byte[] packet = new byte[size];
-                    dataInputStream.readFully(packet, 0, size);
+                } else {
+                    waitEvent = false;
                     if (MediaPacket.Type.getType(packet[0]) == MediaPacket.Type.VIDEO) {
                         VideoPacket videoPacket = VideoPacket.readHead(packet);
                         if (videoPacket.flag == VideoPacket.Flag.CONFIG) {
@@ -560,7 +692,7 @@ public class Scrcpy extends Service {
                                     lastVideoOffset = System.currentTimeMillis() - (videoPacket.presentationTimeStamp / 1000);
                                 }
                                 videoDecoder.decodeSample(packet, videoPacket.headLength(), packet.length - videoPacket.headLength(),
-                                        0, videoPacket.flag.getFlag());
+                                        videoPacket.presentationTimeStamp, videoPacket.flag.getFlag());
                             } else if (waitKeyFrame) {
                                 long now = System.currentTimeMillis();
                                 if (now - lastKeyframeRequest > 400) {
@@ -569,7 +701,7 @@ public class Scrcpy extends Service {
                                 }
                             } else if (latencyMs <= 1500) {
                                 videoDecoder.decodeSample(packet, videoPacket.headLength(), packet.length - videoPacket.headLength(),
-                                        0, videoPacket.flag.getFlag());
+                                        videoPacket.presentationTimeStamp, videoPacket.flag.getFlag());
                             } else {
                                 waitKeyFrame = true;
                                 lastKeyframeRequest = System.currentTimeMillis();
@@ -597,21 +729,21 @@ public class Scrcpy extends Service {
                             if (System.currentTimeMillis() - (lastAudioOffset + (audioPacket.presentationTimeStamp / 1000)) < delay) {
                                 if(audioDecoder != null){
                                     audioDecoder.decodeSample(packet, audioPacket.headLength(), packet.length - audioPacket.headLength(),
-                                            0, audioPacket.flag.getFlag());
+                                            audioPacket.presentationTimeStamp, audioPacket.flag.getFlag());
                                 }
                             }
                         }
                     }
 
                 }
-            } catch (IOException e) {
-                Log.e("Scrcpy", "IOException: " + e.getMessage());
-                e.printStackTrace();
             } finally {
                 if (waitEvent) {
                     Thread.sleep(5);
                 }
             }
+        }
+        } finally {
+            packetReader.stop();
         }
     }
 
@@ -619,6 +751,40 @@ public class Scrcpy extends Service {
         void loadNewRotation();
 
         void errorDisconnect();
+    }
+
+    @Override
+    public void onDestroy() {
+        // Never release MediaCodec or join engine threads from Android's main
+        // lifecycle thread. StopService normally owns cleanup; this is the
+        // fallback for system-driven service destruction.
+        if (shutdownStarted.compareAndSet(false, true)) {
+            Thread cleanup = new Thread(() -> {
+                LetServceRunning.set(false);
+                GenymobileSession official = genymobileSession;
+                genymobileSession = null;
+                if (official != null) {
+                    try { official.stop(); }
+                    catch (Exception e) { Log.w("Scrcpy", "Session cleanup failed", e); }
+                }
+                closeQuietly(socketInputStream);
+                closeQuietly(socketOutputStream);
+                socketInputStream = null;
+                socketOutputStream = null;
+                if (videoDecoder != null) videoDecoder.stop();
+                if (audioDecoder != null) audioDecoder.stop();
+                videoDecoder = null;
+                audioDecoder = null;
+            }, "KiwaMirror-service-cleanup");
+            cleanup.start();
+        }
+        super.onDestroy();
+    }
+
+    private static void closeQuietly(java.io.Closeable closeable) {
+        if (closeable != null) {
+            try { closeable.close(); } catch (IOException ignored) { }
+        }
     }
 
     public class MyServiceBinder extends Binder {

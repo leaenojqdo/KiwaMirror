@@ -38,6 +38,7 @@ public class ScreenEncoder implements Device.RotationListener {
     private final AtomicBoolean rotationChanged = new AtomicBoolean();
 
     private final AtomicBoolean requestKeyFrame = new AtomicBoolean(false);
+    private final AtomicBoolean stopRequested = new AtomicBoolean(false);
 
     private int bitRate;
     private int frameRate;
@@ -266,6 +267,10 @@ public class ScreenEncoder implements Device.RotationListener {
         requestKeyFrame.set(true);
     }
 
+    public void requestStop() {
+        stopRequested.set(true);
+    }
+
     /**
      * 开启音频流转发
      *
@@ -290,6 +295,24 @@ public class ScreenEncoder implements Device.RotationListener {
     }
 
     public void streamScreen(Options options, Device device, OutputStream outputStream) throws IOException {
+        // Audio and video callbacks share one TCP connection. Serialize each complete
+        // length-prefixed packet so concurrent MediaCodec callbacks cannot interleave.
+        final OutputStream packetOutputStream = new OutputStream() {
+            @Override
+            public synchronized void write(int value) throws IOException {
+                outputStream.write(value);
+            }
+
+            @Override
+            public synchronized void write(byte[] data, int offset, int length) throws IOException {
+                outputStream.write(data, offset, length);
+            }
+
+            @Override
+            public synchronized void flush() throws IOException {
+                outputStream.flush();
+            }
+        };
         // Log.d("ScreenCapture", buildDisplayListMessage());
         Size deviceSize = device.getScreenInfo().getDeviceSize();
         Size videoSize = device.getScreenInfo().getVideoSize();
@@ -305,14 +328,14 @@ public class ScreenEncoder implements Device.RotationListener {
             array[j * 4 + 2] = (byte) ((c & 0xFF00) >> 8);
             array[j * 4 + 3] = (byte) (c & 0xFF);
         }
-        outputStream.write(array, 0, array.length);
-        outputStream.flush();
+        packetOutputStream.write(array, 0, array.length);
+        packetOutputStream.flush();
         Ln.i("Sent device resolution " + buf[0] + "x" + buf[1]
                 + " video=" + buf[2] + "x" + buf[3]
                 + " mime=" + mimeType + " encoder=" + (encoderName.isEmpty() ? "default" : encoderName));
 
         if(options.isEnableAudioForward()){
-            startAudioCapture(outputStream);  // start audio capture
+            startAudioCapture(packetOutputStream);  // start audio capture
         }
 
         MediaFormat format = createFormat(bitRate, frameRate, iFrameInterval);
@@ -337,7 +360,7 @@ public class ScreenEncoder implements Device.RotationListener {
                     capture.start(surface);
                     codec.start();
 
-                    alive = encode(codec, outputStream);
+                    alive = encode(codec, packetOutputStream);
                     errorCount = 0;
                 } catch (IllegalStateException | IllegalArgumentException e) {
                     Ln.e("Encoding error: " + e.getClass().getName(), e);
@@ -362,7 +385,7 @@ public class ScreenEncoder implements Device.RotationListener {
                         surface.release();
                     }
                 }
-            } while (alive);
+            } while (alive && !stopRequested.get());
         } finally {
             Log.d("ScreenCapture", "streamScreen 退出了");
             capture.release();
@@ -399,7 +422,7 @@ public class ScreenEncoder implements Device.RotationListener {
         boolean gotFrame = false;
         int noFrameCount = 0;
         MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
-        while (!consumeRotationChange() && !eof) {
+        while (!consumeRotationChange() && !eof && !stopRequested.get()) {
             // Dopo il primo frame non uccidere l'encoder se lo schermo è fermo:
             // REPEAT_FRAME può non arrivare e un timeout corto causa restart + lag.
             int timeoutUs = gotFrame ? 100_000 : 1_000_000;
@@ -461,6 +484,6 @@ public class ScreenEncoder implements Device.RotationListener {
             }
         }
 
-        return !eof;
+        return !eof && !stopRequested.get();
     }
 }
