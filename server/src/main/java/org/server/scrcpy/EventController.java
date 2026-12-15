@@ -23,6 +23,7 @@ import org.server.scrcpy.control.Pointer;
 import org.server.scrcpy.device.Point;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 
@@ -87,7 +88,38 @@ public class EventController {
         return array;
     }
 
+    private static final int TEXT_INPUT_MAGIC = 0x4B575458;
+
+    private void injectText(byte[] packet) {
+        int length = packet.length - 4;
+        if (length <= 0 || length > 4096) return;
+        String text = new String(packet, 4, length, StandardCharsets.UTF_8);
+        if (text.isEmpty()) return;
+        KeyCharacterMap keyMap = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
+        KeyEvent[] events = keyMap.getEvents(text.toCharArray());
+        if (events == null) {
+            Ln.w("Text input contains characters unsupported by the virtual keyboard map");
+            return;
+        }
+        for (KeyEvent event : events) {
+            if (!injectEvent(event)) {
+                Ln.w("A remote text key event could not be injected");
+                break;
+            }
+        }
+    }
+
     private void injectControlEvenv(byte[] buf) {
+        if (buf.length >= 5) {
+            int marker = (((int) buf[0] & 0xff) << 24)
+                    | (((int) buf[1] & 0xff) << 16)
+                    | (((int) buf[2] & 0xff) << 8)
+                    | ((int) buf[3] & 0xff);
+            if (marker == TEXT_INPUT_MAGIC) {
+                injectText(buf);
+                return;
+            }
+        }
         int[] buffer = controlByteToIntArray(buf);
 
         long now = SystemClock.uptimeMillis();

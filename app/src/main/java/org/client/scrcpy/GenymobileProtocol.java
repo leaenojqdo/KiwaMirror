@@ -82,6 +82,18 @@ public final class GenymobileProtocol {
                 (ptsAndFlags & PACKET_FLAG_KEY_FRAME) != 0);
     }
 
+    public static void writeText(DataOutputStream output, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length == 0 || bytes.length > 4096) {
+            throw new IOException("Invalid text input length");
+        }
+        // scrcpy ControlMessage.TYPE_INJECT_TEXT
+        output.writeByte(1);
+        output.writeInt(bytes.length);
+        output.write(bytes);
+        output.flush();
+    }
+
     public static void writeKeyPress(DataOutputStream output, int keyCode) throws IOException {
         writeKey(output, 0, keyCode, 0, 0);
         writeKey(output, 1, keyCode, 0, 0);

@@ -436,6 +436,20 @@ public final class GenymobileSession {
         resetVideo();
     }
 
+    public boolean sendText(String text) {
+        DataOutputStream output = controlOutput;
+        if (!running.get() || output == null || text == null || text.isEmpty()) return false;
+        try {
+            synchronized (output) {
+                GenymobileProtocol.writeText(output, text);
+            }
+            return true;
+        } catch (IOException error) {
+            fail(error);
+            return false;
+        }
+    }
+
     public void sendKeyPress(int keyCode) {
         DataOutputStream output = controlOutput;
         if (!running.get() || output == null) return;

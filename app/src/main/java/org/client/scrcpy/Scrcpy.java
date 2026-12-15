@@ -25,6 +25,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -412,6 +413,25 @@ public class Scrcpy extends Service {
 
     public boolean hasConnectionFailed() {
         return connectionFailed;
+    }
+
+    private static final int TEXT_INPUT_MAGIC = 0x4B575458;
+
+    /** Queue UTF-8 text without logging or persisting its contents. */
+    public boolean sendText(String text) {
+        if (TextUtils.isEmpty(text) || text.length() > 2048) return false;
+        byte[] payload = text.getBytes(StandardCharsets.UTF_8);
+        if (payload.length == 0 || payload.length > 4096) return false;
+        GenymobileSession official = genymobileSession;
+        if (official != null) return official.sendText(text);
+        if (!LetServceRunning.get()) return false;
+        byte[] packet = new byte[4 + payload.length];
+        packet[0] = (byte) (TEXT_INPUT_MAGIC >>> 24);
+        packet[1] = (byte) (TEXT_INPUT_MAGIC >>> 16);
+        packet[2] = (byte) (TEXT_INPUT_MAGIC >>> 8);
+        packet[3] = (byte) TEXT_INPUT_MAGIC;
+        System.arraycopy(payload, 0, packet, 4, payload.length);
+        return LetServceRunning.get() && event.offer(packet);
     }
 
     public void sendKeyevent(int keycode) {

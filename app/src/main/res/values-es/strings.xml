@@ -209,4 +209,16 @@
     <string name="engine_official_unsupported">Descargado · %1$d KB · protocolo aún no validado</string>
     <string name="engine_official_selected">Motor Genymobile activado.</string>
     <string name="engine_official_active_desc">Esta versión verificada de Genymobile es el motor activo. El motor integrado de KiwaMirror sigue disponible para volver atrás.</string>
+    <string name="mirror_keyboard">Abrir teclado del teléfono</string>
+    <string name="mirror_enter_pin">Introducir PIN de bloqueo</string>
+    <string name="mirror_keyboard_title">Escribir en el dispositivo remoto</string>
+    <string name="mirror_pin_title">Introducir PIN de desbloqueo</string>
+    <string name="mirror_keyboard_hint">Escribe aquí y pulsa Enviar</string>
+    <string name="mirror_pin_hint">PIN numérico (4–16 dígitos)</string>
+    <string name="mirror_keyboard_send">Enviar</string>
+    <string name="mirror_keyboard_empty">Escribe algo antes de enviar</string>
+    <string name="mirror_keyboard_unavailable">La sesión de transmisión no está lista</string>
+    <string name="mirror_keyboard_send_failed">No se pudo enviar el texto al dispositivo</string>
+    <string name="mirror_text_too_long">El texto es demasiado largo</string>
+    <string name="mirror_pin_invalid">El PIN debe contener entre 4 y 16 dígitos</string>
 </resources>

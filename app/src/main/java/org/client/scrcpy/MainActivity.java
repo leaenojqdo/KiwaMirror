@@ -2,6 +2,7 @@ package org.client.scrcpy;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
@@ -35,6 +36,7 @@ import android.window.OnBackInvokedDispatcher;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.InputType;
 import android.transition.AutoTransition;
 import android.transition.TransitionManager;
 import android.util.DisplayMetrics;
@@ -49,6 +51,7 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.widget.PopupMenu;
 import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -1177,14 +1180,91 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private void setupMirrorExitControls() {
         View handle = findViewById(R.id.mirror_exit_handle);
         View exit = findViewById(R.id.mirror_exit_action);
-        if (handle == null || exit == null) return;
-        handle.setOnClickListener(v -> exit.setVisibility(
-                exit.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-        exit.setOnClickListener(v -> {
-            exit.setVisibility(View.GONE);
-            showMainView(true);
-            first_time = true;
+        if (handle == null) return;
+        if (exit != null) exit.setVisibility(View.GONE);
+        handle.setContentDescription(getString(R.string.mirror_exit_menu));
+        handle.setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(MainActivity.this, handle);
+            menu.getMenu().add(0, 1, 0, R.string.mirror_keyboard)
+                    .setOnMenuItemClickListener(item -> {
+                        showRemoteInputDialog(false);
+                        return true;
+                    });
+            menu.getMenu().add(0, 2, 1, R.string.mirror_enter_pin)
+                    .setOnMenuItemClickListener(item -> {
+                        showRemoteInputDialog(true);
+                        return true;
+                    });
+            menu.getMenu().add(0, 3, 2, R.string.mirror_notification_stop)
+                    .setOnMenuItemClickListener(item -> {
+                        showMainView(true);
+                        first_time = true;
+                        return true;
+                    });
+            menu.show();
         });
+    }
+
+    /**
+     * Opens the Moto's local IME. Text is sent only after explicit confirmation;
+     * the temporary field is never persisted or written to diagnostics.
+     */
+    private void showRemoteInputDialog(boolean pinMode) {
+        Scrcpy activeScrcpy = scrcpy;
+        if (!serviceBound || activeScrcpy == null
+                || (!activeScrcpy.check_socket_connection() && !EngineManager.isOfficialSelected(this))) {
+            Toast.makeText(this, R.string.mirror_keyboard_unavailable, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        EditText input = new EditText(this);
+        input.setInputType(pinMode
+                ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setSingleLine(pinMode);
+        input.setMaxLines(pinMode ? 1 : 4);
+        input.setSelectAllOnFocus(false);
+        input.setHint(pinMode ? R.string.mirror_pin_hint : R.string.mirror_keyboard_hint);
+        input.setPadding(24, 16, 24, 16);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(pinMode ? R.string.mirror_pin_title : R.string.mirror_keyboard_title)
+                .setView(input)
+                .setNegativeButton(R.string.cancel, (d, which) -> input.setText(""))
+                .setPositiveButton(R.string.mirror_keyboard_send, null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setSoftInputMode(
+                        WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            input.requestFocus();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String value = input.getText().toString();
+                if (value.isEmpty()) {
+                    input.setError(getString(R.string.mirror_keyboard_empty));
+                    return;
+                }
+                if (value.length() > 2048) {
+                    input.setError(getString(R.string.mirror_text_too_long));
+                    return;
+                }
+                if (pinMode && !value.matches("[0-9]{4,16}")) {
+                    input.setError(getString(R.string.mirror_pin_invalid));
+                    return;
+                }
+                Scrcpy current = scrcpy;
+                if (!serviceBound || current == null || !current.sendText(value)) {
+                    Toast.makeText(MainActivity.this, R.string.mirror_keyboard_send_failed,
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                input.setText("");
+                dialog.dismiss();
+            });
+        });
+        dialog.show();
     }
 
     @Override
